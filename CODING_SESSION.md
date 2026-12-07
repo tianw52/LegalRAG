@@ -406,3 +406,50 @@ new Case Map tab. The circumstance × case matrix is out of scope.
     embedder.
 - **Known lint warning, untouched:** `embedder.py` `CachedEmbedder` `zip()` without
   `strict=` (ruff B905).
+
+## 2026-12-06 — Lab run, Part A (case outcomes): A1–A4 done, stopped before A5
+
+Runbook: `docs/lab_experiment_2026-12.md`. Lab machine, vLLM Qwen/Qwen3-30B-A3B-GPTQ-Int4
+(served as `qwen3`), concurrency 8, about 170 s per full run of 1,065 cases (6.3 cases/s).
+
+- **Setup:** `.env` gained the vLLM block (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_THINKING_OFF=vllm`,
+  `EXPLORE_LLM_MODEL=qwen3`). `LLM_MODEL` stays `gemini-3-flash-preview` for `query_rewrite.py`.
+- **A1:** 1,117 cards (1,065 cases, 52 statutes), CARD_VERSION 2.
+- **First full run (original prompt):** 1 `error`, which failed on every retry. 2015 ONSC 1984
+  *Yonathan v Matrook*: the model quoted the whole numbered order, overran
+  `MAX_OUTPUT_TOKENS = 400`, and the JSON was cut off.
+- **Hand check, original prompt (30 cases, `--review 30 --seed 1`):** about 10–16/28 `group`
+  correct. 172 rulings saying "appeal allowed/dismissed" were filed as
+  `responsibility_decided`. Motions (strike, amend, abuse of process) were filed as
+  `responsibility_decided`. Mixed verdicts were not `partly`.
+- **Prompt changes (`legalrag/prompts/case_outcomes.yaml`, field names and values unchanged):**
+  - the quote must be under 60 words; for a long numbered order, copy only the first result
+    item;
+  - the quote is never a judge's name, signature line, heading or statement of law;
+  - group decision order is now: sent back → motion inside a proceeding (`procedural_ruling`)
+    → appeal or judicial review (any court, including SCC, Tax Court, superior court on
+    appeal) → remedy only → otherwise `responsibility_decided`;
+  - `partly` covers mixed criminal verdicts; sent back because the applicant won is `brought`.
+- **Final run (this prompt):** 1,065 cases; group {earlier_decision_reviewed 468,
+  procedural_ruling 171, responsibility_decided 154, penalty_or_remedy_set 142, unknown 66,
+  sent_back 64}; succeeded {answered 588, brought 350, unclear 94, partly 33};
+  unknown_reason {None 999, no_disposition 36, quote_not_verified 30, error 0}.
+- **Hand check, final prompt (scored by Claude against the prompt's rules, not yet by a person):**
+  - same 30 cases: `group` 21–23/27, `succeeded` about 20/27;
+  - a fresh 30 cases: `group` 23–25/28 (82–89%), `succeeded` 20–24/28 (71–86%).
+- **Remaining mistakes:**
+  - `succeeded` when the government brought the case (*Canada (AG) v. X*,
+    *Minister v. X*): a win for the AG or Minister is filed as `answered`;
+  - mixed results ("allowed in part", guilty on some counts) still mostly not `partly`;
+  - tax-court insurability appeals and some first-instance tribunal decisions are misgrouped.
+- **Tried and reverted:** a fourth prompt aimed at `succeeded` (identify the government
+  applicant; "in part" means `partly`). `partly` collapsed from 33 to 2 and it added new
+  errors.
+- **Decision:** outcomes accepted as they are (team call, 2026-12-06), despite `succeeded`
+  being below the runbook's ~85–90% target.
+- **A5 done:** 1,065 outcomes merged, `canlegal-cases` count 1117, snapshot
+  `canlegal-cases-v2` SUCCESS (1 shard, 0 failed).
+- **A6 pending:** the lab can't push to Arbutus (its host key isn't in the lab's
+  known_hosts), so `data/app/case_outcomes.jsonl` (≈0.5 MB) goes through the laptop. Then on
+  Arbutus: `python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2`.
+- **Not done:** Part B.

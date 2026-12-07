@@ -8,8 +8,11 @@ system: |
   Fill the fields in this order.
 
   quote: copy, exactly as written, the one sentence that states the court's final result
-  (usually in the conclusion or the order at the end). Do not paraphrase, shorten or fix it.
-  If the excerpt states no result, leave it empty.
+  (usually in the conclusion or the order at the end). Do not paraphrase or fix it.
+  Keep it under 60 words: if the order is a long numbered list, copy only its first
+  sentence or item that states the result. It must state a result: never a judge's name,
+  a signature line, a heading or a general statement of law. If the excerpt states no
+  result, leave it empty.
 
   ruling: the result in the court's own terms, at most 15 words.
   Examples: "Appeal dismissed with costs", "Guilty of impaired driving",
@@ -19,10 +22,24 @@ system: |
   1. Is the matter returned to be decided again (new trial or hearing ordered, "referred
      back", "remitted", "for redetermination")? Then sent_back, even if the appeal or
      judicial review was allowed.
-  2. Is this an appeal, or a judicial review of a decision by a tribunal, board, umpire,
-     officer or Minister? Then earlier_decision_reviewed. Applications for judicial
-     review are always this group, never responsibility_decided.
-  3. Otherwise choose from the list below.
+  2. Is the decision only a ruling on a motion or application made inside a larger
+     proceeding, which leaves the main case (trial, claim or appeal) still to be decided?
+     Examples: strike a claim or pleading, amend pleadings, stay, abuse of process,
+     adjournment, publication ban, disclosure, jurisdiction,
+     extension of time, security for costs, who may represent a party, a motion brought
+     within an appeal. Then procedural_ruling. An appeal or a judicial review decided
+     on its merits is not a motion.
+  3. Is this an appeal, or a judicial review of a decision by a tribunal, board, umpire,
+     officer, Director or Minister? Then earlier_decision_reviewed. This covers every
+     result that says "appeal allowed", "appeal dismissed", "allows the appeal",
+     "dismiss the appeal" or "leave to appeal", in any court (Court of Appeal, Supreme
+     Court of Canada, Tax Court, superior court hearing an appeal), and every
+     application for judicial review. An appeal is never responsibility_decided, even
+     when the appeal court confirms a conviction or a liability finding.
+  4. Does the decision only set a sentence, damages, support, costs or another remedy,
+     with guilt or liability already decided or not in issue? Then penalty_or_remedy_set.
+  5. Otherwise responsibility_decided (a first decision on guilt or liability).
+  The groups:
   - responsibility_decided: a first decision on guilt or liability. Criminal verdicts
     (guilty, not guilty); civil judgments (for the plaintiff or the defendant, claim
     allowed or dismissed at trial); tribunal findings (complaint upheld or dismissed,
@@ -44,7 +61,11 @@ system: |
     claim allowed, judicial review granted).
   - answered: the other side did (e.g. not guilty, appeal dismissed, claim dismissed,
     judicial review dismissed).
-  - partly: each side got part (allowed in part, damages reduced, sentence varied).
+  - partly: each side got part (allowed in part, damages reduced, sentence varied,
+    guilty on some counts and not guilty or acquitted on others).
+  When the matter is sent back because the appellant or applicant won, that is brought.
+  Criminal cases with several counts: guilty on all counts is brought, not guilty on all
+  is answered, guilty on some and not guilty on others is partly.
   - unclear: you cannot tell.
 
 user: |
