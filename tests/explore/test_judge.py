@@ -9,7 +9,7 @@ from legalrag.explore.cases import group_cases
 from legalrag.explore.judge import CaseJudgement, judge_cases
 from legalrag.explore.schemas import Evidence
 
-CFG = {"candidates": 3, "keep": 2, "timeout_s": 5, "max_tokens": 120, "model": None}
+CFG = {"candidates": 3, "keep_min": 1, "keep_max": 2, "timeout_s": 5, "max_tokens": 120, "model": None}
 
 
 def evidence():
@@ -50,11 +50,10 @@ def test_orders_by_label_then_rank_and_keeps_top(fake_llm):
     assert out["fallback"] is None
 
 
-def test_not_relevant_is_never_kept_unless_all_are(fake_llm):
+def test_not_relevant_dropped_then_topped_up_to_keep_min(fake_llm):
     fake_llm.update(A="not_relevant", B="related", C="not_relevant")
     assert run(evidence())["kept"] == ["B"]
-    fake_llm.update(A="not_relevant", B="not_relevant", C="not_relevant")
-    assert run(evidence())["kept"] == ["A", "B"]
+    assert run(evidence(), {**CFG, "keep_min": 2})["kept"] == ["B", "A"]  # judge order: B first, then A
 
 
 def test_failed_call_counts_as_related(fake_llm):
@@ -75,3 +74,12 @@ def test_all_failed_or_timeout_falls_back_to_rank_order(fake_llm):
 
 def test_no_cases():
     assert asyncio.run(judge_cases("q", [], [], CFG))["kept"] == []
+
+
+
+def test_select_kept_drops_not_relevant_caps_and_tops_up():
+    judged = [("A", "on_point"), ("B", "not_relevant"), ("C", "related"), ("D", "background"), ("E", "not_relevant")]
+    assert judge.select_kept(judged, keep_min=1, keep_max=20) == ["A", "C", "D"]
+    assert judge.select_kept(judged, keep_min=1, keep_max=2) == ["A", "C"]
+    assert judge.select_kept(judged, keep_min=4, keep_max=20) == ["A", "B", "C", "D"]  # topped up in judge order
+    assert judge.select_kept(judged, keep_min=10, keep_max=20) == ["A", "B", "C", "D", "E"]

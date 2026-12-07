@@ -227,7 +227,8 @@ CanLegalRAGBenchLoader     (HF documents.json; court + jurisdiction from canlega
 
 ```
 formulate (LLM, formulator.yaml) → OpenSearchRetriever (kNN, profile jurisdiction filter, top 60)
-  → Qwen3Reranker (keep 20 → evidence e1..e20)
+  → Qwen3Reranker (score 60, keep 40) → dedup (≤3 per case → evidence e1..eN)
+  → case judge (LLM per case, keeps 10–20 cases; views get ≤20 passages round-robin)
   → built-in views (case landscape, timeline) + LLM views (fact toggles ‖ planner → 0–3 extra views)
   → grounding (evidence ids checked) → NDJSON stream to the web UI
 ```
@@ -245,7 +246,7 @@ formulate (LLM, formulator.yaml) → OpenSearchRetriever (kNN, profile jurisdict
 | `legalrag/ingestion/case_cards.py` | Deterministic per-document case cards (court level, parties, header fields, cited cases/statutes, …); built by `scripts/build_case_cards.py` → `data/app/case_cards.jsonl` + index `canlegal-cases` |
 | `legalrag/ingestion/case_outcomes.py` | LLM case outcome (group, succeeded, ruling, verified quote), run once by `scripts/build_case_outcomes.py` → `data/app/case_outcomes.jsonl`; merged into the cards (CARD_VERSION 2) |
 | `legalrag/explore/cases.py` | Cases per question: dedup (≤3 chunks/case), MaxP relevance, per-question bands (μ, μ+σ), generator passages, case cards via mget |
-| `legalrag/explore/judge.py` | Case judge: LLM rerank of the top 20 cases (one parallel call each), keeps 10 for the views; falls back to rerank order |
+| `legalrag/explore/judge.py` | Case judge: LLM rerank of every case (one parallel call each), keeps 10–20 for the views (drops `not_relevant`); falls back to rerank order |
 | `legalrag/utils/llm_agent.py` | `build_agent()` / `THINKING_OFF`: structured-output pydantic-ai agents shared by the explore app and ingestion |
 | `scripts/eval_retrieval.py` | Offline comparison of index + embedder (+ reranker) setups on the benchmark questions (doc-level recall/MRR); the only reader of benchmark labels |
 | `legalrag/ingestion/chunker.py` | `HierarchicalChunker` (evaluation) + `RecursiveCharacterTextSplitter` |

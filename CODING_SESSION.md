@@ -599,3 +599,30 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   - The strip header names the actual thresholds ("strong from 0.63, related from
     0.30").
   - Deployed (frontend only).
+
+## 2026-12-07 — Views use 10–20 cases after the judge
+
+- **Team decision** (may change later), clarifying the diagram's "20 to 10": after the
+  LLM rerank, the views use 10–20 cases.
+  - `judge.select_kept()`: drop `not_relevant`, cap at `keep_max: 20`, top up to
+    `keep_min: 10` in judge order.
+  - `case_judge.candidates: 40`, so every case is judged (questions have 10–29).
+  - Fallback keeps the first `keep_max` in rerank order.
+- **Generator:** `max_passages: 20`, round-robin over the kept cases (1 each with 20 cases,
+  2 each with 10). Tried 30 first, on a live run:
+  - the plan's input was 6.9k tokens;
+  - Fact Breakdown and comparison looped to the 2.5k output cap, and their retries pushed
+    the concept map past the 16,384-token context (HTTP 400).
+  - Back to 20: same question, 13 of 14 cases kept, each view's input about 4.7k tokens,
+    no errors, done in 121 s (embedder and reranker on CPU). The comparison and concept
+    map still reached about 2.3k output tokens, close to the cap.
+- **Counts per step:**
+  - retrieve 60 chunks;
+  - rerank keeps 40;
+  - dedup keeps ≤3 per case, giving 20–40 passages from 10–29 cases;
+  - the judge keeps 10–20 cases;
+  - the views get 20 passages;
+  - chat gets 20 passages.
+- **Sources tab:** the tag now marks the exceptions, "Not in views" (judged not
+  relevant), instead of "In views" on almost every row.
+- **Tests:** `test_judge.py` covers `select_kept` (drop, cap, top-up) and the fallback.

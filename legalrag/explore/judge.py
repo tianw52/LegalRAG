@@ -1,9 +1,11 @@
 """Case judge: LLM rerank of the top cases before the views are built.
 
 Pipeline position (docs/case_views_implementation.md §1): after the cross-encoder
-rerank and dedup, the top ``candidates`` cases (by best passage score) are each
-judged by the LLM on their ≤3 passages, and the first ``keep`` cases in judge
-order feed the views.
+rerank and dedup, the top ``candidates`` cases (by best passage score; the
+default covers every case) are each judged by the LLM on their ≤3 passages.
+The views use 10–20 cases (team diagram): every case not judged
+``not_relevant``, at most ``keep_max``, topped up to ``keep_min`` with the
+next cases in judge order when too few remain.
 
 GPU budget (§3): one short call per case, all in parallel (vLLM batches them);
 a fixed JSON schema with the reason written before the label; ``max_tokens``
@@ -12,9 +14,9 @@ per-case labelling is on hold, §4).
 
 Order: judge label (on_point, related, background, not_relevant), ties broken
 by cross-encoder rank, so a lenient judge falls back to today's order.  A
-failed call counts as ``related``: neither promoted nor buried.  Kept cases
-skip ``not_relevant`` unless every case got it.  If the whole step times out
-or every call fails, the result is cross-encoder order (``fallback`` says why).
+failed call counts as ``related``: neither promoted nor buried.  If the whole
+step times out or every call fails, the result is cross-encoder order with the
+first ``keep_max`` cases kept (``fallback`` says why).
 """
 
 from __future__ import annotations
@@ -60,9 +62,20 @@ def _result(order: list[str], kept: list[str], labels: dict[str, str | None],
     return {"order": order, "kept": kept, "labels": labels, "fallback": fallback}
 
 
-def cross_encoder_order(cases: Sequence[dict[str, Any]], keep: int, reason: str) -> dict[str, Any]:
+def cross_encoder_order(cases: Sequence[dict[str, Any]], keep_max: int, reason: str) -> dict[str, Any]:
     order = [c["doc_id"] for c in cases]
-    return _result(order, order[:keep], {}, reason)
+    return _result(order, order[:keep_max], {}, reason)
+
+
+def select_kept(judged: Sequence[tuple[str, str | None]], keep_min: int, keep_max: int) -> list[str]:
+    """Doc ids for the views from ``(doc_id, label)`` in judge order: not_relevant dropped,
+    at most *keep_max*, topped up to *keep_min* with the next judged cases."""
+    relevant = [d for d, lab in judged if lab != "not_relevant"][:keep_max]
+    if len(relevant) < keep_min:
+        extra = [d for d, _ in judged if d not in relevant][: keep_min - len(relevant)]
+        relevant += extra
+    order = {d: i for i, (d, _) in enumerate(judged)}
+    return sorted(relevant, key=order.__getitem__)
 
 
 async def judge_cases(
@@ -77,7 +90,7 @@ async def judge_cases(
     *cases* come from ``cases.group_cases`` (best rank first).  ``order`` lists
     every case's doc_id: judged ones in judge order, then the rest by rank.
     """
-    keep = cfg["keep"]
+    keep_min, keep_max = cfg["keep_min"], cfg["keep_max"]
     candidates = list(cases[: cfg["candidates"]])
     rest = [c["doc_id"] for c in cases[cfg["candidates"]:]]
     if not candidates:
@@ -102,14 +115,14 @@ async def judge_cases(
                                         timeout=cfg["timeout_s"])
     except TimeoutError:
         logger.warning("Case judge timed out after %ss; using cross-encoder order", cfg["timeout_s"])
-        return cross_encoder_order(cases, keep, f"timed out after {cfg['timeout_s']}s")
+        return cross_encoder_order(cases, keep_max, f"timed out after {cfg['timeout_s']}s")
     if all(lab is None for lab in labels):
-        return cross_encoder_order(cases, keep, "every judge call failed")
+        return cross_encoder_order(cases, keep_max, "every judge call failed")
 
     ranked = sorted(
         zip(candidates, labels, strict=True),
         key=lambda cl: (FAILED_RANK if cl[1] is None else LABEL_RANK[cl[1]], cl[0]["best_rank"] or 0),
     )
     judged = [c["doc_id"] for c, _ in ranked]
-    kept = [c["doc_id"] for c, lab in ranked if lab != "not_relevant"][:keep] or judged[:keep]
+    kept = select_kept([(c["doc_id"], lab) for c, lab in ranked], keep_min, keep_max)
     return _result(judged + rest, kept, {c["doc_id"]: lab for c, lab in ranked}, None)

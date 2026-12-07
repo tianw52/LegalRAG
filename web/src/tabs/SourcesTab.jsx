@@ -55,6 +55,7 @@ export default function SourcesTab({
   const focusCase = cases.find((c) => c.doc_id === focus?.doc_id);
   const strong = cases.filter((c) => c.band === "strong").length;
   const colorFor = (c) => caseColor(c, colorBy, province);
+  const judged = Boolean(run.views.case_landscape?.spec?.judged);
 
   return (
     <>
@@ -99,7 +100,7 @@ export default function SourcesTab({
             <ul className="rows doc-list">
               {shown.map((c) => (
                 <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
-                  color={colorFor(c)} setFocusId={setFocusId} />
+                  color={colorFor(c)} setFocusId={setFocusId} judged={judged} />
               ))}
             </ul>
           )}
@@ -112,7 +113,7 @@ export default function SourcesTab({
   );
 }
 
-function CaseRow({ c, on, focusId, color, setFocusId }) {
+function CaseRow({ c, on, focusId, color, setFocusId, judged }) {
   const level = c.doc_type === "case" && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
   return (
     <li className={`${on ? "open" : ""} ${c.band === "weak" ? "weak" : ""}`}>
@@ -120,7 +121,11 @@ function CaseRow({ c, on, focusId, color, setFocusId }) {
         <span className="doc-line">
           <i className="dot big" style={{ background: color }} />
           <span className="doc-name">{c.case_name || c.citation}</span>
-          {c.used_in_views && <span className="case-tag" title="The LLM views (facts, summary, maps) were built from this case">In views</span>}
+          {judged && !c.used_in_views && (
+            <span className="case-tag muted" title="Judged not relevant to the question, so the summary, Fact Breakdown and maps don't use it">
+              Not in views
+            </span>
+          )}
         </span>
         <span className="doc-line sub">
           {c.relevance != null && (

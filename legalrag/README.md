@@ -180,9 +180,10 @@ passage's score (never the sum), and its band (strong, related, weak) comes from
 mean and standard deviation of all 60 scores. In this run (before the dedup change):
 **20 passages from 8 documents**; with it, runs show 10–29 cases.
 
-**Case judge** (`explore/judge.py`, `explore_policy.yaml → case_judge`): the top 20
-cases are each judged by the LLM on their ≤3 passages, in parallel (one short call
-each, ~2 s in total on Arbutus), and the first 10 in judge order feed the LLM views.
+**Case judge** (`explore/judge.py`, `explore_policy.yaml → case_judge`): every case
+(up to 40) is judged by the LLM on their ≤3 passages, in parallel (one short call
+each, ~2 s in total on Arbutus). The views use 10–20 cases: those not judged
+`not_relevant`, at most 20, topped up to 10 in judge order (`case_judge.keep_min/keep_max`).
 On timeout or failure the order falls back to the rerank order.
 
 Each passage keeps its `doc_id` and character offsets. The Sources tab fetches the full

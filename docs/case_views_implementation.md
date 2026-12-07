@@ -31,20 +31,27 @@ on Arbutus, vLLM (Qwen3-4B-AWQ), the embedder and the reranker share one 12 GB H
 | Dense search + province filter | 60 chunks | 60 chunks (no change) | `retrieval.top_k: 60` |
 | Cross-encoder rerank (Qwen3-Reranker-0.6B here, 4B in the lab) | scores 60, keeps 20 | scores 60, keeps 40 | `retrieval.rerank_keep: 40` |
 | Dedup | none | keeps the best 3 chunks per case | `cases.passages_per_case: 3` |
-| LLM rerank ("case judge") | none | takes the top 20 cases, judges each on its ≤3 chunks, keeps 10 | `case_judge.candidates: 20`, `keep: 10` |
+| LLM rerank ("case judge") | none | judges every case on its ≤3 chunks; keeps 10–20 (drops `not_relevant`, cap 20, top up to 10) | `case_judge.candidates: 40`, `keep_min: 10`, `keep_max: 20` |
 | Generator (Fact Breakdown, planner, extra views) | top 15 passages | the 10 kept cases' passages, ≤20 in total | `generator.max_passages: 20` |
 
 **Measured** on the 13 traces on the server (60 reranked chunks each):
 - the top 40 chunks come from **10–29 cases**;
 - after dedup, 20–40 passages remain;
-- so 20 judge candidates covers all or most cases for each question.
+- so the judge (up to 40 candidates) sees every case of a question.
 
 **What users see:**
-- **Sources** lists every case left after dedup (10–29, statutes included). The 10 the
-  judge kept are marked "Used in the views" and listed first.
+- **Sources** lists every case left after dedup (10–29, statutes included). The 10–20
+  the judge kept are listed first; the others are tagged "Not in views".
 - **Evidence ids:** `e1..eN` number the deduped passages in cross-encoder order, so `e1`
   is still the best chunk. The ids don't depend on the LLM, so if the judge fails nothing
   else moves.
+
+**Decision (team, 2026-12-07; may change later):** the views use 10–20 cases. The judge
+drops `not_relevant` cases, caps the rest at 20 and tops up to 10 in judge order. The
+views get 20 passages round-robin: 1 each with 20 cases, 2 each with 10. In a live test,
+30 passages made the 4B's long views overflow its 16k context on retry; 20 passages gave
+about 4.7k input tokens per view and no failures. The comparison and concept-map answers
+reached about 2.3k of their 2.5k output tokens.
 
 **Generator passages:** `generator_passages(cases, limit)` takes the best passage of each
 kept case (in judge order), then each case's second passage, and so on up to `limit`.
@@ -434,7 +441,7 @@ Differences from the description below:
   ```yaml
   retrieval:   {top_k: 60, rerank_keep: 40}          # replaces evidence_k / llm_evidence_k
   cases:       {passages_per_case: 3, cards_index: canlegal-cases}
-  case_judge:  {candidates: 20, keep: 10, timeout_s: 30, max_tokens: 120, model: null}
+  case_judge:  {candidates: 40, keep_min: 10, keep_max: 20, timeout_s: 30, max_tokens: 120, model: null}
   generator:   {max_passages: 20}
   chat:        {max_passages: 20}
   ```

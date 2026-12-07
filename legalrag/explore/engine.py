@@ -5,7 +5,7 @@ Flow (events are yielded as soon as each step finishes):
     formulate (LLM, optional) → retrieve 60 chunks (dense kNN by default; jurisdiction
       from profile) → cross-encoder rerank, keep 40 → dedup (≤3 chunks per case)
       → evidence + built-in views (case landscape with bands and cards, case timeline)
-      → case judge (LLM, one call per top case, parallel) keeps 10 cases
+      → case judge (LLM, one call per case, parallel) keeps 10–20 cases (drops not_relevant)
       → in parallel: fact toggles (LLM)  |  planner (agent) → ad-hoc views,
         all built from the kept cases' passages (round-robin, ≤ generator.max_passages)
 
