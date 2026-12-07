@@ -644,3 +644,28 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
 - **Checks:** server-side render of all 22 demos; demo 684 has 6 header cells and 6 cells
   per row, rows sorted 1.00 to 0.06, no views tag, no dot glyphs. Deployed (frontend
   only).
+
+## 2026-12-07 — Plan step 5: Outcomes tab (frontend, deployed)
+
+- **New `tabs/OutcomesTab.jsx`**, tab `outcomes` after Sources (`lib/tabs.js`; ready
+  with Sources in `lib/progress.js`).
+  - Title band: cases per outcome group.
+  - "Outcome by": outcome group (default), court level, jurisdiction or decade.
+  - One `StackedBar` per row: length is the case count, segments are who succeeded plus
+    "Outcome unknown" (hover shows the reasons).
+  - Side panel: the clicked segment's cases (open in Sources), "Show these in Sources"
+    (merges the segment's filter into `run.filter` and switches tab) and "Ask about
+    them" (`onLook` with the cases' first evidence ids, then opens the Ask panel).
+  - Notes that statutes aren't counted. A run without outcome data says so.
+- **`lib/cases.js`:**
+  - `OUTCOME_SEGMENTS`, `outcomeSegment`, `segmentFilter`, `outcomeRows`;
+  - a new `decade` facet;
+  - the `succeeded` facet now returns `unknown` for unextracted outcomes.
+- **Bug caught by the check and fixed:** the first `segmentFilter` let "Unclear" match
+  unknown outcomes and overwrote the outcome filter for "Outcome unknown". There's a
+  regression test; `npm test` passes 8 of 8.
+- **Exploration:** Ask suggestions for Outcomes. The chat context is sliced to 300
+  characters (the `ChatRequest.context` limit).
+- **Checks:** server-side render of all 22 demos, plus Outcomes with a filter. Group
+  totals equal the Sources outcome facet, and every segment's filter count equals its
+  bar value under all four splits. Deployed (frontend only).

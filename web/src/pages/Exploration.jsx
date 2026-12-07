@@ -7,6 +7,7 @@ import { runCounts } from "../lib/stats.js";
 import { TAB_LABEL, TABS } from "../lib/tabs.js";
 import OverviewTab from "../tabs/OverviewTab.jsx";
 import RelationsTab from "../tabs/RelationsTab.jsx";
+import OutcomesTab from "../tabs/OutcomesTab.jsx";
 import SourcesTab from "../tabs/SourcesTab.jsx";
 import TimelineTab from "../tabs/TimelineTab.jsx";
 import WhatIfTab from "../tabs/WhatIfTab.jsx";
@@ -17,6 +18,7 @@ const SUGGESTIONS = {
   overview: () => ["Explain the summary simply", "What is still unclear?"],
   whatif: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
   whatiftable: (sel) => SUGGESTIONS.whatif(sel),
+  outcomes: (sel) => (sel ? ["What do these cases have in common?", "Why did the courts decide this way?"] : ["How did the courts usually decide?", "Which outcomes favour the person who brought the case?"]),
   sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
   timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
   relations: () => ["Explain this in plain words", "Walk me through it step by step"],
@@ -65,7 +67,7 @@ export default function Exploration({ run, profile, options, userProvince, rende
   const sel = tab === "sources" && focus ? { item: focus.case_name || focus.citation, detail: focus.evidence_id } : selections[tab];
   // Shown in the Ask panel and sent to the server (chat.py finds evidence ids like "e2" in it).
   const looking = sel ? `${sel.item}${sel.detail ? ` (${sel.detail})` : ""}` : tab === "overview" ? "your question" : "the whole tab";
-  const context = `${TAB_LABEL[tab]}: ${looking}`;
+  const context = `${TAB_LABEL[tab]}: ${looking}`.slice(0, 300); // ChatRequest.context max length
   const asked = run.chat.threads.reduce((n, t) => n + t.msgs.filter((m) => m.role === "user").length, 0);
 
   const tabs = (
@@ -133,6 +135,7 @@ export default function Exploration({ run, profile, options, userProvince, rende
             {tab === "whatif" && <WhatIfTab {...shared} />}
             {tab === "whatiftable" && <WhatIfTableTab {...shared} />}
             {tab === "sources" && <SourcesTab {...shared} focusId={focus?.evidence_id} setFocusId={setFocusId} />}
+            {tab === "outcomes" && <OutcomesTab {...shared} onAsk={() => setChatOpen(true)} />}
             {tab === "timeline" && <TimelineTab {...shared} />}
             {tab === "relations" && <RelationsTab {...shared} />}
           </main>

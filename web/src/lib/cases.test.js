@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bandOf, caseColor, facetCounts, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
+  bandOf, caseColor, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
 } from "./cases.js";
 
 const doc = (id, extra = {}) => ({ doc_id: id, evidence_ids: ["e1"], jurisdiction: "BC", doc_type: "case", ...extra });
@@ -72,4 +72,38 @@ test("bandOf mirrors the server rule", () => {
   assert.equal(bandOf(0.29, bands), "weak");
   assert.equal(bandOf(null, bands), "weak");
   assert.equal(bandOf(0.9, null), null);
+});
+
+test("outcomeRows: one row per split value, segments by who succeeded, unknowns apart", () => {
+  const cases = runCases(run([
+    doc("a", { year: 2014, card: card("appeal", "earlier_decision_reviewed", "answered") }),
+    doc("b", { year: 2019, card: card("appeal", "earlier_decision_reviewed", "brought") }),
+    doc("c", { year: 2021, card: { court_level: "tribunal", outcome: { group: "unknown", succeeded: "unclear", unknown_reason: "no_disposition" } } }),
+    doc("s", { doc_type: "statute", year: 2001 }),
+    doc("x", { year: 2020 }), // old demo / no card: not counted
+  ]));
+  assert.equal(outcomeSegment(cases[2]), "unknown");
+  assert.equal(outcomeSegment(cases[3]), null);
+  const byLevel = outcomeRows(cases, "court_level");
+  assert.deepEqual(byLevel.map((r) => [r.value, r.n]), [["appeal", 2], ["tribunal", 1]]);
+  const seg = Object.fromEntries(byLevel[0].segments.map((x) => [x.key, x.value]));
+  assert.deepEqual(seg, { brought: 1, answered: 1, partly: 0, unclear: 0, unknown: 0 });
+  assert.match(byLevel[1].segments.find((x) => x.key === "unknown").title, /1 no result stated/);
+  assert.deepEqual(outcomeRows(cases, "decade").map((r) => r.label), ["2010s", "2020s"]);
+  assert.deepEqual(outcomeRows(cases, "outcome").map((r) => r.value), ["earlier_decision_reviewed", "unknown"]);
+  // a segment's filter selects exactly that segment's cases
+  const f = segmentFilter("court_level", "appeal", "brought");
+  assert.deepEqual(filterCases(cases, f).map((c) => c.doc_id), ["b"]);
+  assert.deepEqual(filterCases(cases, segmentFilter("decade", 2020, "unknown")).map((c) => c.doc_id), ["c"]);
+});
+
+test("segment filters never overlap: unclear excludes unknown outcomes", () => {
+  const cases = runCases(run([
+    doc("u", { card: { court_level: "appeal", outcome: { group: "unknown", succeeded: "unclear" } } }),
+    doc("c", { card: card("appeal", "sent_back", "unclear") }),
+  ]));
+  assert.deepEqual(filterCases(cases, segmentFilter("court_level", "appeal", "unclear")).map((x) => x.doc_id), ["c"]);
+  assert.deepEqual(filterCases(cases, segmentFilter("court_level", "appeal", "unknown")).map((x) => x.doc_id), ["u"]);
+  assert.deepEqual(filterCases(cases, segmentFilter("outcome", "unknown", "unknown")).map((x) => x.doc_id), ["u"]);
+  assert.equal(facetLabel("succeeded", "unknown"), "Outcome unknown");
 });

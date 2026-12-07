@@ -30,6 +30,7 @@ src/
     OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
     WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
     SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header), CaseReader
+    OutcomesTab.jsx      how the courts decided: bars per outcome group / court level / jurisdiction / decade, segments = who succeeded; click a segment → its cases, filter Sources, ask
     TimelineTab.jsx      lanes per jurisdiction group on a year axis
     RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
   components/            reusable UI

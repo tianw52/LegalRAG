@@ -76,9 +76,10 @@ const FACETS = {
   jurisdiction: (c, province) => jurisdictionGroup(c.jurisdiction, province),
   court_level: (c) => c.court_level,
   outcome: (c) => c.outcome?.group || null,
-  succeeded: (c) => (c.outcome ? c.outcome.succeeded || "unclear" : null),
+  succeeded: (c) => outcomeSegment(c), // who succeeded, or "unknown" when the outcome wasn't extracted
   band: (c) => c.band,
   doc_type: (c) => c.doc_type,
+  decade: (c) => (c.year ? Math.floor(c.year / 10) * 10 : null),
 };
 
 export function facetValue(c, key, province) {
@@ -91,9 +92,10 @@ export function facetLabel(key, value, provinceLabel) {
     jurisdiction: (v) => groupLabel(v, provinceLabel) || GROUP_LABEL[v],
     court_level: (v) => labelOf(COURT_LEVELS)[v],
     outcome: (v) => labelOf(OUTCOME_GROUPS)[v],
-    succeeded: (v) => labelOf(SUCCEEDED)[v],
+    succeeded: (v) => labelOf(OUTCOME_SEGMENTS)[v],
     band: (v) => labelOf(BANDS)[v],
     doc_type: (v) => labelOf(DOC_TYPES)[v],
+    decade: (v) => `${v}s`,
   };
   return labels[key]?.(value) ?? String(value);
 }
@@ -105,6 +107,7 @@ export const FACET_TITLE = {
   succeeded: "Who succeeded",
   band: "Relevance",
   doc_type: "Type",
+  decade: "Decade",
 };
 
 // Cases matching every active filter; `skip` ignores one facet (so its own counts stay visible).
@@ -124,17 +127,17 @@ export function facetCounts(cases, key, filter = {}, { province, provinceLabel }
     jurisdiction: GROUP_ORDER,
     court_level: COURT_LEVELS.map((x) => x.key),
     outcome: OUTCOME_GROUPS.map((x) => x.key),
-    succeeded: SUCCEEDED.map((x) => x.key),
+    succeeded: OUTCOME_SEGMENTS.map((x) => x.key),
     band: BANDS.map((x) => x.key),
     doc_type: DOC_TYPES.map((x) => x.key),
-  }[key] || [...counts.keys()];
+  }[key] || [...counts.keys()].sort((a, b) => (a > b ? 1 : -1));
   return order
     .filter((v) => counts.has(v))
     .map((v) => ({
       value: v,
       label: facetLabel(key, v, provinceLabel),
       count: counts.get(v),
-      color: key === "jurisdiction" ? GROUP_COLOR[v] : key === "succeeded" ? SUCCEEDED_COLOR[v] : undefined,
+      color: key === "jurisdiction" ? GROUP_COLOR[v] : key === "succeeded" ? SEGMENT_COLOR()[v] : undefined,
     }));
 }
 
@@ -178,4 +181,53 @@ export function outcomeLabel(outcome) {
   if (!outcome) return null;
   if (outcome.group === "unknown") return "Outcome unknown";
   return outcome.ruling || labelOf(OUTCOME_GROUPS)[outcome.group] || "Outcome unknown";
+}
+
+// ── Outcomes tab ─────────────────────────────────────────────────────────────
+
+// Bar segments: who succeeded, plus cases whose outcome couldn't be extracted.
+export const OUTCOME_SEGMENTS = [
+  ...SUCCEEDED,
+  { key: "unknown", label: "Outcome unknown", color: "var(--tile-empty)" },
+];
+
+const UNKNOWN_REASON = {
+  no_disposition: "no result stated in the text read",
+  quote_not_verified: "result quote not found in the text",
+  error: "extraction failed",
+};
+
+// Segment of one case (null for statutes and cases without outcome data).
+export function outcomeSegment(c) {
+  if (!c.outcome) return null;
+  return c.outcome.group === "unknown" ? "unknown" : c.outcome.succeeded || "unclear";
+}
+
+const SEGMENT_COLOR = () => Object.fromEntries(OUTCOME_SEGMENTS.map((s) => [s.key, s.color]));
+
+// Filter that selects one segment of one row: {[split]: rowValue, succeeded: segment}.
+export function segmentFilter(split, rowValue, segment) {
+  return { [split]: rowValue, succeeded: segment };
+}
+
+// Rows of the "Outcome by" chart: one per value of `split` (an outcome group, court
+// level, jurisdiction group or decade), each with its segment counts.  Only cases with
+// outcome data count; rows in display order.  [{value, label, n, segments: [{key, label,
+// color, value, title}]}]
+export function outcomeRows(cases, split, { province, provinceLabel } = {}) {
+  const withOutcome = cases.filter((c) => outcomeSegment(c));
+  const rows = facetCounts(withOutcome, split, {}, { province, provinceLabel });
+  return rows.map((r) => {
+    const inRow = withOutcome.filter((c) => facetValue(c, split, province) === r.value);
+    const segments = OUTCOME_SEGMENTS.map((s) => {
+      const of = inRow.filter((c) => outcomeSegment(c) === s.key);
+      let title = `${s.label}: ${of.length}`;
+      if (s.key === "unknown" && of.length) {
+        const reasons = groupBy(of, (c) => c.outcome.unknown_reason || "error");
+        title += ` (${[...reasons].map(([k, v]) => `${v.length} ${UNKNOWN_REASON[k] || k}`).join(", ")})`;
+      }
+      return { key: s.key, label: s.label, color: s.color, value: of.length, title };
+    });
+    return { value: r.value, label: r.label, n: inRow.length, segments };
+  });
 }

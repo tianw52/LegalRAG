@@ -4,6 +4,7 @@ export const TABS = [
   { id: "whatif", label: "Fact Breakdown", count: "facts" },
   { id: "whatiftable", label: "What-if Table", count: "facts" },
   { id: "sources", label: "Sources", count: "documents" },
+  { id: "outcomes", label: "Outcomes" },
   { id: "timeline", label: "Timeline" },
   { id: "relations", label: "Relations", count: "maps" },
 ];

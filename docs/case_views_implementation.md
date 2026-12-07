@@ -531,6 +531,19 @@ it; and `openEvidence` from other tabs still lands on the passage.
 
 ### Step 5: Outcomes tab (S)
 
+**Status (2026-12-07): done and deployed (frontend only).**
+- "Outcome by" also offers **Outcome group** (the default), so the five groups are bars
+  of their own; court level, jurisdiction and decade as planned.
+- Segments are who succeeded plus a light "Outcome unknown" segment; hovering it gives
+  the count per reason. The `succeeded` filter facet uses the same five values, so
+  "Unclear" and "Outcome unknown" never overlap.
+- A new `decade` facet lets "Show these in Sources" carry a decade split.
+- "Ask about them" puts the selection and its cases' first evidence ids into the Ask
+  context, so the chat reads those cases first. The context is capped at the API's 300
+  characters.
+- Checked on all 22 demos: totals equal the Sources outcome facet, and every segment's
+  filter selects exactly its counted cases, under all four splits.
+
 - **`tabs/OutcomesTab.jsx`**, tab id `outcomes`:
   - totals per group in the title band;
   - "Outcome by": court level, jurisdiction or decade;

@@ -49,6 +49,7 @@ export function runProgress(run, now = Date.now()) {
     ready: {
       overview: true,
       sources: settled("sources"),
+      outcomes: settled("sources"),
       timeline: settled("sources"),
       whatif: settled("facts"),
       whatiftable: settled("facts"),
