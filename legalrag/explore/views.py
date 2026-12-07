@@ -14,8 +14,7 @@ import logging
 import time
 from typing import Any
 
-from pydantic import BaseModel
-from pydantic_ai import Agent, NativeOutput, PromptedOutput, ToolOutput, capture_run_messages
+from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
     RetryPromptPart,
@@ -24,10 +23,7 @@ from pydantic_ai.messages import (
     ThinkingPart,
     UserPromptPart,
 )
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 
-from legalrag.core.config import settings
 from legalrag.explore.profile import UserProfile, profile_options
 from legalrag.explore.schemas import (
     ADHOC_OUTPUTS,
@@ -40,7 +36,7 @@ from legalrag.explore.schemas import (
 )
 from legalrag.explore.trace import Trace
 from legalrag.prompts.loader import load_prompt
-from legalrag.utils.llm_client import get_async_client
+from legalrag.utils.llm_agent import build_agent as _agent
 
 logger = logging.getLogger(__name__)
 
@@ -97,42 +93,7 @@ def case_timeline(evidence: list[Evidence]) -> View:
     )
 
 
-# ── LLM plumbing ──────────────────────────────────────────────────────────────
-
-_OUTPUT_MODES = {"prompted": PromptedOutput, "native": NativeOutput, "tool": ToolOutput}
-
-# LLM_THINKING_OFF (core/config.py): request body extras that switch Qwen3 thinking off
-_THINKING_OFF: dict[str, dict | None] = {
-    "ollama": {"reasoning_effort": "none"},
-    "vllm": {"chat_template_kwargs": {"enable_thinking": False}},
-    "none": None,
-}
-
-
-def _agent(output_type: type[BaseModel], system_prompt: str) -> Agent:
-    llm_cfg = load_prompt("explore_policy")["llm"]
-    client = get_async_client().with_options(
-        timeout=llm_cfg["timeout"], max_retries=llm_cfg["http_retries"]
-    )
-    model = OpenAIChatModel(
-        settings.explore.llm_model or settings.llm.model,
-        provider=OpenAIProvider(openai_client=client),
-    )
-    model_settings: dict[str, Any] = {
-        "temperature": llm_cfg["temperature"],
-        "max_tokens": llm_cfg["max_output_tokens"],
-    }
-    thinking_off = _THINKING_OFF[settings.llm.thinking_off]
-    if thinking_off:
-        model_settings["extra_body"] = thinking_off
-    return Agent(
-        model,
-        output_type=_OUTPUT_MODES[llm_cfg["output_mode"]](output_type),
-        system_prompt=system_prompt,
-        model_settings=model_settings,
-        output_retries=llm_cfg["retries"],
-    )
-
+# ── LLM plumbing (agents: legalrag/utils/llm_agent.py) ─────────────────────────
 
 async def _run(agent: Agent, user_prompt: str, trace: Trace | None = None, label: str = "llm") -> Any:
     """Run *agent*; if *trace* is given, record the full call (also on failure)."""

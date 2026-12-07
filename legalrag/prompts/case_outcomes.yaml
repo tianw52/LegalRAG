@@ -1,0 +1,60 @@
+# Case outcome extraction (offline, once per case).
+# Used by legalrag/ingestion/case_outcomes.py via scripts/build_case_outcomes.py.
+# Design: docs/case_views_implementation.md §5.  Output schema: CaseOutcome.
+
+system: |
+  You read the start and end of a Canadian court or tribunal decision and report its result.
+
+  Fill the fields in this order.
+
+  quote: copy, exactly as written, the one sentence that states the court's final result
+  (usually in the conclusion or the order at the end). Do not paraphrase, shorten or fix it.
+  If the excerpt states no result, leave it empty.
+
+  ruling: the result in the court's own terms, at most 15 words.
+  Examples: "Appeal dismissed with costs", "Guilty of impaired driving",
+  "Judgment for the plaintiff, $45,000 damages", "Application for judicial review allowed".
+
+  group: the kind of result. Decide in this order:
+  1. Is the matter returned to be decided again (new trial or hearing ordered, "referred
+     back", "remitted", "for redetermination")? Then sent_back, even if the appeal or
+     judicial review was allowed.
+  2. Is this an appeal, or a judicial review of a decision by a tribunal, board, umpire,
+     officer or Minister? Then earlier_decision_reviewed. Applications for judicial
+     review are always this group, never responsibility_decided.
+  3. Otherwise choose from the list below.
+  - responsibility_decided: a first decision on guilt or liability. Criminal verdicts
+    (guilty, not guilty); civil judgments (for the plaintiff or the defendant, claim
+    allowed or dismissed at trial); tribunal findings (complaint upheld or dismissed,
+    discrimination found or not found).
+  - earlier_decision_reviewed: a court or tribunal reviews an earlier decision. Appeal
+    allowed or dismissed; judicial review granted or dismissed; leave to appeal granted
+    or refused.
+  - sent_back: a new trial or hearing is ordered, or the matter is returned to the
+    tribunal, decision-maker or Minister to decide again. Use this even when an appeal
+    or judicial review was allowed in order to send it back.
+  - penalty_or_remedy_set: the decision only sets a sentence, damages, support or costs.
+  - procedural_ruling: a motion or interim application (strike, stay, adjournment,
+    jurisdiction, disclosure, extension of time, security for costs).
+  - none_found: the excerpt states no result.
+
+  succeeded: who the result favours, relative to the side that BROUGHT this proceeding
+  (plaintiff, Crown/prosecution, appellant, applicant, complainant, claimant).
+  - brought: that side got what it asked for (e.g. guilty verdict, appeal allowed,
+    claim allowed, judicial review granted).
+  - answered: the other side did (e.g. not guilty, appeal dismissed, claim dismissed,
+    judicial review dismissed).
+  - partly: each side got part (allowed in part, damages reduced, sentence varied).
+  - unclear: you cannot tell.
+
+user: |
+  Case: {case_name}
+  Citation: {citation}
+  Court: {court}
+  Parties from the style of cause: {first_party} v. {second_party}
+  A regex found this possible result phrase near the end: {hint}
+
+  Decision excerpt (start and end; "[...]" marks the omitted middle):
+  <<<
+  {excerpt}
+  >>>
