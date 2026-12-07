@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.js";
+import Meta from "../components/Meta.jsx";
 
 // DEV-ONLY login: a display name identifies the profile (no password).
 export default function Login({ onLogin }) {
@@ -50,7 +51,7 @@ export default function Login({ onLogin }) {
           </button>
         </div>
         {error && <p className="error">{error}</p>}
-        <p className="lbl">Development build · no password · profile stored on this server</p>
+        <p className="lbl"><Meta items={["Development build", "No password", "Profile stored on this server"]} /></p>
       </form>
     </div>
   );

@@ -12,13 +12,13 @@ import TimelineTab from "../tabs/TimelineTab.jsx";
 import WhatIfTab from "../tabs/WhatIfTab.jsx";
 import WhatIfTableTab from "../tabs/WhatIfTableTab.jsx";
 
-// Ask-panel suggestions per tab; `sel` = what is selected there (if anything)
+// Ask-panel suggestions per tab; `sel` = what is selected there, {item, detail?} or undefined
 const SUGGESTIONS = {
   overview: () => ["Explain the summary simply", "What is still unclear?"],
   whatif: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
   whatiftable: (sel) => SUGGESTIONS.whatif(sel),
-  sources: (sel) => ["Summarise this document", sel ? `Explain passage ${sel.split(" · ").pop()}` : "Which source is most relevant?"],
-  timeline: (sel) => ["How has the law changed over time?", sel ? `Summarise the ${sel.split(" · ")[0]} decision` : "Which decision is most recent?"],
+  sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
+  timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
   relations: () => ["Explain this in plain words", "Walk me through it step by step"],
 };
 
@@ -28,7 +28,7 @@ const SUGGESTIONS = {
 export default function Exploration({ run, profile, options, userProvince, renderHeader, onExplore, updateRun }) {
   const [tab, setTab] = useState("overview");
   const [focusId, setFocusId] = useState(null); // evidence id shown in the Sources reader
-  const [selections, setSelections] = useState({}); // tab → label of the selected item
+  const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
   const [showTrace, setShowTrace] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -57,11 +57,15 @@ export default function Exploration({ run, profile, options, userProvince, rende
     setFocusId(id);
     openTab("sources");
   }
-  const onLook = (label) => setSelections((s) => (s[tab] === label ? s : { ...s, [tab]: label }));
+  // A tab reports what the user is looking at: item = its name, detail = e.g. a passage id or year.
+  const onLook = (item, detail = null) =>
+    setSelections((s) => (s[tab]?.item === item && s[tab]?.detail === detail ? s : { ...s, [tab]: { item, detail } }));
 
   const focus = evidenceById[focusId] || run.evidence.find((e) => e.kind === "passage");
-  const sel = tab === "sources" && focus ? `${focus.case_name || focus.citation} · ${focus.evidence_id}` : selections[tab];
-  const context = `${TAB_LABEL[tab]} · ${sel || (tab === "overview" ? "your question" : "the whole tab")}`;
+  const sel = tab === "sources" && focus ? { item: focus.case_name || focus.citation, detail: focus.evidence_id } : selections[tab];
+  // Shown in the Ask panel and sent to the server (chat.py finds evidence ids like "e2" in it).
+  const looking = sel ? `${sel.item}${sel.detail ? ` (${sel.detail})` : ""}` : tab === "overview" ? "your question" : "the whole tab";
+  const context = `${TAB_LABEL[tab]}: ${looking}`;
   const asked = run.chat.threads.reduce((n, t) => n + t.msgs.filter((m) => m.role === "user").length, 0);
 
   const tabs = (

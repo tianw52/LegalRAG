@@ -1,4 +1,5 @@
 import { TAB_LABEL } from "../lib/tabs.js";
+import Meta from "./Meta.jsx";
 
 const ICON = { done: "✓", running: "●", queued: "○", failed: "✕" };
 const READY_ORDER = ["sources", "timeline", "whatif", "whatiftable", "relations"];
@@ -14,8 +15,8 @@ export default function ProgressPanel({ progress, onOpen }) {
       <div className="pp-head">
         <span className="disp pp-pct">{pct}%</span>
         <div className="pp-now">
-          <span className="pp-current">{running.length ? running.map((s) => s.label).join(" · ") : "Starting…"}</span>
-          <span className="small muted">{elapsed} s so far · open views as they become ready</span>
+          <span className="pp-current">{running.length ? running.map((s) => s.label).join(", ") : "Starting…"}</span>
+          <Meta className="small muted" items={[`${elapsed} s so far`, "Open views as they become ready"]} />
         </div>
       </div>
       <div className="pp-stages">
@@ -24,7 +25,7 @@ export default function ProgressPanel({ progress, onOpen }) {
             <div className="pp-track"><i style={{ width: `${(s.fr * 100).toFixed(1)}%` }} /></div>
             <span className="pp-label">{ICON[s.status]} {s.short}</span>
             <span className="mono pp-status">
-              {s.status === "done" ? `ready${s.seconds != null ? ` · ${Math.round(s.seconds)} s` : ""}` : s.status === "running" ? "working" : s.status}
+              {s.status === "done" ? `ready${s.seconds != null ? ` in ${Math.round(s.seconds)} s` : ""}` : s.status === "running" ? "working" : s.status}
             </span>
           </div>
         ))}

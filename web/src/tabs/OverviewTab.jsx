@@ -5,6 +5,7 @@ import { FACT_STATUS, factIsOff, runFacts } from "../lib/facts.js";
 import { evidenceIndex, shortModel } from "../lib/exploration.js";
 import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
 import { groupCounts, runDocuments, runPassages, yearSpan } from "../lib/stats.js";
+import Meta from "../components/Meta.jsx";
 
 const ANSWERS = [
   ["yes", "True"],
@@ -45,9 +46,11 @@ export default function OverviewTab(props) {
           )}
           {docs.length > 0 && (
             <p className="small muted">
-              Based on {passages.length} passages from {docs.length} documents
-              {main && ` · mostly ${groupLabel(main, provinceLabel)}`}
-              {span && ` · ${span.min === span.max ? span.min : `${span.min}–${span.max}`}`}
+              <Meta items={[
+                `Based on ${passages.length} passages from ${docs.length} documents`,
+                main && `Mostly ${groupLabel(main, provinceLabel)}`,
+                span && (span.min === span.max ? span.min : `${span.min}–${span.max}`),
+              ]} />
             </p>
           )}
           <TopSources {...props} docs={docs} />
@@ -126,16 +129,19 @@ function DoneLine({ run, progress, onExplore }) {
       <span className="done-tick" aria-hidden="true">✓</span>
       {run.demo ? (
         <>
-          <span>
-            Example, prepared in advance · {views} views from {run.evidence.length - 1} passages · built in {Math.round(run.demo.totalS)} s with {shortModel(run.demo.model)}
-          </span>
+          <Meta items={[
+            "Example, prepared in advance",
+            `${views} views from ${run.evidence.length - 1} passages`,
+            `Built in ${Math.round(run.demo.totalS)} s with ${shortModel(run.demo.model)}`,
+          ]} />
           <button type="button" className="link" onClick={() => onExplore(run.question)}>Run it live for my profile</button>
         </>
       ) : (
-        <span>
-          {run.stage === "error" ? "Stopped" : "All views ready"} · {views} views from {Math.max(0, run.evidence.length - 1)} passages · built in {progress.elapsed} s
-          {run.llmModel && ` with ${shortModel(run.llmModel)}`}
-        </span>
+        <Meta items={[
+          run.stage === "error" ? "Stopped" : "All views ready",
+          `${views} views from ${Math.max(0, run.evidence.length - 1)} passages`,
+          `Built in ${progress.elapsed} s${run.llmModel ? ` with ${shortModel(run.llmModel)}` : ""}`,
+        ]} />
       )}
     </div>
   );
@@ -159,9 +165,8 @@ function TopSources({ run, docs, province, openEvidence, setTab }) {
                 <i className="dot big" style={{ background: GROUP_COLOR[jurisdictionGroup(d.jurisdiction, province)] }} />
                 <span className="top-source-body">
                   <span className="top-source-name">{d.case_name || d.citation}</span>
-                  <span className="mono small muted">
-                    {[d.doc_type === "statute" ? "Statute" : "Decision", d.citation, d.court_abbrev || d.court, d.year].filter(Boolean).join(" · ")}
-                  </span>
+                  <Meta mono className="small muted"
+                    items={[d.doc_type === "statute" ? "Statute" : "Decision", d.citation, d.court_abbrev || d.court, d.year]} />
                   {first && <span className="clamp-2 small top-source-snippet">{first.text}</span>}
                 </span>
                 <span className="go" aria-hidden="true">→</span>
@@ -244,25 +249,25 @@ function KeepExploring({ run, progress, setTab, docs, groups, span, province }) 
     {
       id: "whatif",
       title: "Fact Breakdown",
-      note: facts.length ? `${facts.length} facts · ${unknown} not mentioned` : null,
+      note: facts.length ? [`${facts.length} facts`, `${unknown} not mentioned`] : null,
       art: <FactsArt facts={facts} answers={run.answers} />,
     },
     {
       id: "sources",
       title: "Sources",
-      note: docs.length ? `${docs.length} documents · ${cases} cases · ${docs.length - cases} statutes` : null,
+      note: docs.length ? [`${docs.length} documents`, `${cases} cases`, `${docs.length - cases} statutes`] : null,
       art: <SplitBar height={18} parts={GROUP_ORDER.map((g) => ({ value: groups[g], color: GROUP_COLOR[g] }))} />,
     },
     {
       id: "timeline",
       title: "Timeline",
-      note: span ? `${span.min}–${span.max} · ${span.recent} of ${span.total} since ${span.recentFrom}` : null,
+      note: span ? [`${span.min}–${span.max}`, `${span.recent} of ${span.total} since ${span.recentFrom}`] : null,
       art: <TimelineArt docs={docs} span={span} province={province} />,
     },
     {
       id: "relations",
       title: "Relations",
-      note: run.plan ? (maps.length ? maps.join(" · ") : "No extra maps needed here") : null,
+      note: run.plan ? (maps.length ? maps : ["No extra maps needed here"]) : null,
       art: <RelationsArt n={maps.length} />,
     },
   ];
@@ -276,7 +281,7 @@ function KeepExploring({ run, progress, setTab, docs, groups, span, province }) 
             <button key={c.id} type="button" className="card" disabled={!ready} onClick={() => setTab(c.id)}>
               <span className="card-art" aria-hidden="true">{ready && c.note ? c.art : <Skeleton widths={[70, 45]} />}</span>
               <span className="disp h-s">{c.title}</span>
-              <span className="small muted">{ready ? c.note || "Nothing to show" : "Building…"}</span>
+              <span className="small muted">{ready ? (c.note ? <Meta items={c.note} /> : "Nothing to show") : "Building…"}</span>
             </button>
           );
         })}

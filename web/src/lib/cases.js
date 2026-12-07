@@ -1,0 +1,169 @@
+// The cases of one run, their facets, filters and colours.  Pure functions,
+// no React; shared by Sources, Outcomes, Overview and Timeline.
+//
+// Data: the server's case_landscape view (legalrag/explore/views.py).  Each
+// document carries relevance (best passage score), band (strong / related /
+// weak, from the question's own scores), card (case cards index, or null),
+// used_in_views (kept by the case judge) and judge_rank.  Old demos lack these;
+// runCases() fills safe defaults so every tab still renders.
+//
+// Filters are one value per facet: {jurisdiction: "local", court_level: "appeal", …}.
+// Design: docs/case_views_implementation.md §5–§7.
+import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, groupLabel, jurisdictionGroup } from "./jurisdiction.js";
+import { runDocuments } from "./stats.js";
+
+export const BANDS = [
+  { key: "strong", label: "Strong match" },
+  { key: "related", label: "Related" },
+  { key: "weak", label: "Weak match" },
+];
+
+// High-level outcome groups (§5); the court's own words are in outcome.ruling.
+export const OUTCOME_GROUPS = [
+  { key: "responsibility_decided", label: "Responsibility decided" },
+  { key: "earlier_decision_reviewed", label: "Earlier decision reviewed" },
+  { key: "sent_back", label: "Sent back" },
+  { key: "penalty_or_remedy_set", label: "Penalty or remedy set" },
+  { key: "procedural_ruling", label: "Procedural ruling" },
+  { key: "unknown", label: "Unknown" },
+];
+
+// Who the result favours, relative to the side that brought the case.  The only outcome colours.
+export const SUCCEEDED = [
+  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)" },
+  { key: "answered", label: "Side that answered it", color: "var(--won-answered)" },
+  { key: "partly", label: "Partly both", color: "var(--won-partly)" },
+  { key: "unclear", label: "Unclear", color: "var(--won-unclear)" },
+];
+
+export const COURT_LEVELS = [
+  { key: "apex", label: "Supreme Court" },
+  { key: "appeal", label: "Appeal courts" },
+  { key: "superior", label: "Superior courts" },
+  { key: "provincial", label: "Provincial courts" },
+  { key: "tribunal", label: "Tribunals" },
+  { key: "other", label: "Other" },
+  { key: "unknown", label: "Unknown" },
+];
+
+export const DOC_TYPES = [
+  { key: "case", label: "Cases" },
+  { key: "statute", label: "Statutes" },
+];
+
+const labelOf = (list) => Object.fromEntries(list.map((x) => [x.key, x.label]));
+const SUCCEEDED_COLOR = Object.fromEntries(SUCCEEDED.map((s) => [s.key, s.color]));
+
+// Documents of a run with defaults for anything an old demo or a missing cards index lacks.
+export function runCases(run) {
+  return runDocuments(run).map((d) => {
+    const isStatute = d.doc_type === "statute";
+    return {
+      ...d,
+      doc_type: isStatute ? "statute" : "case",
+      relevance: d.relevance ?? null,
+      band: d.band ?? null,
+      card: d.card ?? null,
+      used_in_views: Boolean(d.used_in_views),
+      court_level: isStatute ? null : d.card?.court_level || "unknown",
+      outcome: isStatute ? null : d.card?.outcome || null,
+    };
+  });
+}
+
+// Facet value of one case; null = the facet doesn't apply (e.g. outcome of a statute).
+const FACETS = {
+  jurisdiction: (c, province) => jurisdictionGroup(c.jurisdiction, province),
+  court_level: (c) => c.court_level,
+  outcome: (c) => c.outcome?.group || null,
+  succeeded: (c) => (c.outcome ? c.outcome.succeeded || "unclear" : null),
+  band: (c) => c.band,
+  doc_type: (c) => c.doc_type,
+};
+
+export function facetValue(c, key, province) {
+  return FACETS[key](c, province);
+}
+
+// Display label of a facet value ("Appeal courts", "Sent back", "Saskatchewan", …).
+export function facetLabel(key, value, provinceLabel) {
+  const labels = {
+    jurisdiction: (v) => groupLabel(v, provinceLabel) || GROUP_LABEL[v],
+    court_level: (v) => labelOf(COURT_LEVELS)[v],
+    outcome: (v) => labelOf(OUTCOME_GROUPS)[v],
+    succeeded: (v) => labelOf(SUCCEEDED)[v],
+    band: (v) => labelOf(BANDS)[v],
+    doc_type: (v) => labelOf(DOC_TYPES)[v],
+  };
+  return labels[key]?.(value) ?? String(value);
+}
+
+export const FACET_TITLE = {
+  jurisdiction: "Jurisdiction",
+  court_level: "Court level",
+  outcome: "Outcome",
+  succeeded: "Who succeeded",
+  band: "Relevance",
+  doc_type: "Type",
+};
+
+// Cases matching every active filter; `skip` ignores one facet (so its own counts stay visible).
+export function filterCases(cases, filter = {}, { province, skip } = {}) {
+  const active = Object.entries(filter).filter(([k, v]) => k !== skip && v != null);
+  return cases.filter((c) => active.every(([k, v]) => facetValue(c, k, province) === v));
+}
+
+// [{value, label, count, color?}] for one facet, counted under the other filters, in display order.
+export function facetCounts(cases, key, filter = {}, { province, provinceLabel } = {}) {
+  const counts = new Map();
+  for (const c of filterCases(cases, filter, { province, skip: key })) {
+    const v = facetValue(c, key, province);
+    if (v != null) counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  const order = {
+    jurisdiction: GROUP_ORDER,
+    court_level: COURT_LEVELS.map((x) => x.key),
+    outcome: OUTCOME_GROUPS.map((x) => x.key),
+    succeeded: SUCCEEDED.map((x) => x.key),
+    band: BANDS.map((x) => x.key),
+    doc_type: DOC_TYPES.map((x) => x.key),
+  }[key] || [...counts.keys()];
+  return order
+    .filter((v) => counts.has(v))
+    .map((v) => ({
+      value: v,
+      label: facetLabel(key, v, provinceLabel),
+      count: counts.get(v),
+      color: key === "jurisdiction" ? GROUP_COLOR[v] : key === "succeeded" ? SUCCEEDED_COLOR[v] : undefined,
+    }));
+}
+
+// Map of key(c) → cases, in first-seen order.
+export function groupBy(cases, keyFn) {
+  const groups = new Map();
+  for (const c of cases) {
+    const k = keyFn(c);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  return groups;
+}
+
+export function hasOutcomes(cases) {
+  return cases.some((c) => c.outcome);
+}
+
+// Dot / bar colour: jurisdiction group by default, or who succeeded when colouring by outcome.
+export function caseColor(c, colorBy, province) {
+  if (colorBy === "outcome") {
+    return c.outcome ? SUCCEEDED_COLOR[c.outcome.succeeded] || SUCCEEDED_COLOR.unclear : "var(--won-unclear)";
+  }
+  return GROUP_COLOR[jurisdictionGroup(c.jurisdiction, province)];
+}
+
+// Chip text: the court's own words, else the group; null when there is no outcome data.
+export function outcomeLabel(outcome) {
+  if (!outcome) return null;
+  if (outcome.group === "unknown") return "Outcome unknown";
+  return outcome.ruling || labelOf(OUTCOME_GROUPS)[outcome.group] || "Outcome unknown";
+}

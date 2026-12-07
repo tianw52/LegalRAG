@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { chatStream } from "../api.js";
 import { TAB_LABEL } from "../lib/tabs.js";
+import Meta from "./Meta.jsx";
 
 const CITE = /\[(e\d+(?:\s*,\s*e\d+)*)\]/g;
 
@@ -93,10 +94,10 @@ export default function ChatPanel({ run, userId, tab, context, suggestions, upda
                 }}
               >
                 <span className="chat-thread-title">{t.title}</span>
-                <span className="small muted">
-                  {n} question{n === 1 ? "" : "s"}
-                  {t.msgs[0] ? ` · started on ${TAB_LABEL[t.msgs[0].where]}` : ""}
-                </span>
+                <Meta className="small muted" items={[
+                  `${n} question${n === 1 ? "" : "s"}`,
+                  t.msgs[0] && `started on ${TAB_LABEL[t.msgs[0].where]}`,
+                ]} />
               </button>
             );
           })}
@@ -165,7 +166,7 @@ export default function ChatPanel({ run, userId, tab, context, suggestions, upda
             </svg>
           </button>
         </div>
-        <span className="small muted">Answers use only this exploration's sources · not legal advice</span>
+        <Meta className="small muted" items={["Answers use only this exploration's sources", "Not legal advice"]} />
       </form>
     </aside>
   );

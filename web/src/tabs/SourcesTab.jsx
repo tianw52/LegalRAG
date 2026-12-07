@@ -4,6 +4,7 @@ import HighlightedText, { passageMarks } from "../components/HighlightedText.jsx
 import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
 import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
 import { groupCounts, runDocuments, runPassages } from "../lib/stats.js";
+import Meta from "../components/Meta.jsx";
 
 const TYPES = [
   { value: "all", label: "All" },
@@ -11,7 +12,7 @@ const TYPES = [
   { value: "statute", label: "Statutes" },
 ];
 
-// Where the sources come from (filter) · documents, most relevant first ·
+// Where the sources come from (filter), documents (most relevant first), and a
 // full-text reader of the focused passage, every retrieved passage in that
 // document highlighted by its offsets.
 export default function SourcesTab({ run, province, provinceLabel, focusId, setFocusId }) {
@@ -49,7 +50,7 @@ export default function SourcesTab({ run, province, provinceLabel, focusId, setF
   return (
     <>
       <TabHead title={topic}>
-        <span className="lbl">{docs.length} documents · {passages.length} passages</span>
+        <Meta className="lbl" items={[`${docs.length} documents`, `${passages.length} passages`]} />
       </TabHead>
       <div className="sources">
         <aside className="src-filters">
@@ -82,7 +83,7 @@ export default function SourcesTab({ run, province, provinceLabel, focusId, setF
 
         <section className="src-docs">
           <div className="row baseline src-docs-head">
-            <h2 className="lbl grow">Documents · most relevant first</h2>
+            <h2 className="lbl grow"><Meta items={["Documents", "Most relevant first"]} /></h2>
             <span className="lbl">{shown.length} of {docs.length}</span>
           </div>
           <ul className="rows doc-list">
@@ -97,7 +98,7 @@ export default function SourcesTab({ run, province, provinceLabel, focusId, setF
                       <span className="doc-name">{d.case_name || d.citation}</span>
                     </span>
                     <span className="doc-line sub">
-                      <span className="mono small muted">{[d.doc_type === "statute" ? "Statute" : null, d.citation, d.court_abbrev || d.court, d.year].filter(Boolean).join(" · ")}</span>
+                      <Meta mono className="small muted" items={[d.doc_type === "statute" && "Statute", d.citation, d.court_abbrev || d.court, d.year]} />
                       <span className="pips" aria-label={`${d.evidence_ids.length} passages`}>
                         {d.evidence_ids.slice(0, 5).map((id) => <i key={id} style={{ background: color }} />)}
                       </span>
@@ -124,7 +125,7 @@ export default function SourcesTab({ run, province, provinceLabel, focusId, setF
               <div className="grow">
                 <span className="lbl inline">
                   <i className="dot" style={{ background: GROUP_COLOR[groupOf(focus)] }} />
-                  {focus.doc_type === "statute" ? "Statute" : "Decision"} · {[focus.citation, focus.court, focus.year].filter(Boolean).join(" · ")} · {focus.evidence_id}
+                  <Meta items={[focus.doc_type === "statute" ? "Statute" : "Decision", focus.citation, focus.court, focus.year, focus.evidence_id]} />
                 </span>
                 <h2 className="reader-title">{focus.case_name || focus.citation}</h2>
               </div>

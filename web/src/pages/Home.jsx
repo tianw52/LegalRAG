@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { Dot, JurisdictionLegend } from "../components/primitives.jsx";
 import { GROUP_COLOR, jurisdictionGroup } from "../lib/jurisdiction.js";
 import { runCounts, runDocuments, yearSpan } from "../lib/stats.js";
+import Meta from "../components/Meta.jsx";
 
 // Home: ask a question, try a benchmark question, revisit this session's explorations.
 export default function Home({ header, profile, provinceLabel, allCanada, runs, onExplore, onExample, onOpenRun }) {
@@ -88,7 +89,7 @@ export default function Home({ header, profile, provinceLabel, allCanada, runs, 
 
         {runs.length > 0 && (
           <section className="band" id="library">
-            <h2 className="lbl band-label">Your explorations · {runs.length}</h2>
+            <h2 className="lbl band-label"><Meta items={["Your explorations", runs.length]} /></h2>
             <div className="run-cards">
               {runs.slice().reverse().map((r) => (
                 <RunCard key={r.id} run={r} province={profile.province} onOpen={() => onOpenRun(r.id)} />
@@ -118,7 +119,7 @@ function RunCard({ run, province, onOpen }) {
       </svg>
       <span className="disp h-s">{run.plan?.topic || (run.done ? "Exploration" : "Exploring…")}</span>
       <span className="clamp-2 small muted">{run.question}</span>
-      <span className="lbl">{counts.documents} sources · {views} views{run.done ? "" : " · running"}</span>
+      <Meta className="lbl" items={[`${counts.documents} sources`, `${views} views`, !run.done && "running"]} />
     </button>
   );
 }

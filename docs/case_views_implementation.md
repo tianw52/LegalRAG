@@ -452,6 +452,13 @@ Differences from the description below:
 
 ### Step 3: Frontend foundation (S)
 
+**Status (2026-12-07): done and deployed.**
+- `npm test` passes (5 tests).
+- No dot glyph is left in `web/src`.
+- Every tab and new component renders without errors for all 22 rebuilt demos
+  (server-side render check; this server has no Chrome for `npm run smoke`).
+- Selections passed to `onLook` are now `{item, detail}`.
+
 - **`web/src/lib/cases.js`** (new, pure functions, no React):
   - `runCases(run)`: documents with safe defaults for missing cards.
   - `OUTCOME_GROUPS`, `SUCCEEDED`, `COURT_LEVELS`, `BANDS`: keys, labels, colour tokens

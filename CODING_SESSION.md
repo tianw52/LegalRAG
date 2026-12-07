@@ -529,3 +529,36 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   output cap (cut-off JSON). That's a known failure, but with 20 passages instead of 15
   it may happen more often. The step 8 demo rebuild will show the failure rate; if it
   rises, set `generator.max_passages: 15`.
+
+## 2026-12-07 — Plan step 3 (frontend foundation) + deploy of steps 2–3
+
+- **Demos:** all 22 were rebuilt on the lab with the step 2 pipeline (no failed views) and
+  copied here. Each has 8–27 cases, cards and the judge's choice.
+- **`web/src/lib/cases.js`** (pure functions):
+  - `runCases`, with defaults for old demos and missing cards;
+  - `OUTCOME_GROUPS`, `SUCCEEDED`, `COURT_LEVELS`, `BANDS`, `DOC_TYPES`;
+  - `facetValue`, `facetLabel`, `filterCases` (with `skip`), `facetCounts`, `groupBy`,
+    `hasOutcomes`, `caseColor`, `outcomeLabel`.
+  - Tests: `src/lib/cases.test.js` (5) via `npm test` (`node --test src/lib/*.test.js`).
+- **New components:** `Meta`, `OutcomeChip`, `FilterBar`, `FacetList`,
+  `charts/StackedBar`, `charts/RelevanceStrip`. Outcome colour tokens `--won-*` and their
+  styles are in `theme.css`. `EMPTY_RUN` gains `filter: {}` and `colorBy`.
+- **No dot dividers:** all 38 uses are replaced by `Meta`, words or commas, and no dot
+  glyph is left in `web/src`.
+  - `onLook(item, detail?)` stores `{item, detail}`; suggestions no longer split strings.
+  - The chat context reads "Sources: R v Smith (e2)", and the backend still finds the
+    evidence id in it.
+- **Check:** this server has no Chrome, so `npm run smoke` can't run. Instead, an esbuild
+  + `react-dom/server` script (scratchpad) rendered every tab, the chat and progress
+  panels, and the new components for all 22 demos. No errors, and no dot glyphs in the
+  rendered text.
+- **Deployed** (no traffic in the previous 30 min):
+  - `sudo systemctl restart legalrag-api` (step 2 code and new demos);
+  - `npm run build` and `rsync` to `/srv/legalrag-web/`;
+  - the public site serves the new bundle.
+- **Live check through the API** ("Can my landlord evict me for complaining about
+  repairs?", all of Canada):
+  - first case list at 9.9 s (12 cases, all with cards);
+  - judge result at 12.1 s (6 kept);
+  - all views done at 58.9 s, with no errors.
+- **Not pushed:** this server has no GitHub login; push from the laptop.

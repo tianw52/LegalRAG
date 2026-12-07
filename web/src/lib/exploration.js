@@ -18,6 +18,8 @@ export const EMPTY_RUN = {
   demo: null,      // {builtAt, model, totalS} when replayed from a precomputed demo
   answers: {},     // fact id → "yes" | "no" | "unsure" (Overview "narrow it down" ↔ What-if toggles)
   chat: { threads: [], cur: null }, // Ask panel: [{id, title, msgs: [{role, text, ...}]}]
+  filter: {},      // case filters shared by Sources, Outcomes, Timeline (lib/cases.js): facet → value
+  colorBy: "jurisdiction", // case colours: "jurisdiction" | "outcome"
 };
 
 export function newRun(question, scope, province) {
