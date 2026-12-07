@@ -29,7 +29,7 @@ src/
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
     WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
-    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case list, CaseReader
+    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header), CaseReader
     TimelineTab.jsx      lanes per jurisdiction group on a year axis
     RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
   components/            reusable UI

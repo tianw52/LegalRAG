@@ -497,10 +497,10 @@ Differences from the description below:
 ### Step 4: Sources tab upgrade (M)
 
 **Status (2026-12-07): done and deployed (frontend only).**
-- The case list is a two-line row per case rather than a wide table, because the centre
-  column is narrow beside the reader. Order options: "Most useful" (pipeline order),
-  relevance, newest.
-- The "Used in the views" tag reads "In views".
+- The case list is a table as on the canvas: one header row (Relevance, Case, Court and
+  level, Year, Outcome, Passages) and every row on the same columns. Click Relevance or
+  Year in the header to sort; relevance first by default. The centre column was widened.
+- No views tag (team decision): whether a case fed the views isn't shown in the list.
 - Passages are shaded by their own score's band.
 - "Jump to the decision" uses the verified outcome quote, else the regex hint (offsets
   checked against the reader text: 12 of 12).

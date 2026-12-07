@@ -2,7 +2,8 @@
 // docs/case_views_implementation.md step 4).
 //
 //   left    facets (jurisdiction, court level, outcome, type); counts follow the other filters
-//   centre  relevance strip + case list (pipeline order, relevance or year), weak cases faded
+//   centre  relevance strip + case table (Relevance, Case, Court and level, Year, Outcome,
+//           Passages; sort by relevance or year from the header), weak cases faded
 //   right   CaseReader: the focused case's card, outcome and full text
 //
 // Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
@@ -15,7 +16,7 @@ import FilterBar from "../components/FilterBar.jsx";
 import Meta from "../components/Meta.jsx";
 import OutcomeChip from "../components/OutcomeChip.jsx";
 import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
-import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
+import { Pending, TabHead } from "../components/primitives.jsx";
 import {
   COURT_LEVELS, FACET_TITLE, caseColor, facetCounts, filterCases, hasOutcomes, runBands, runCases,
 } from "../lib/cases.js";
@@ -23,13 +24,8 @@ import { runPassages } from "../lib/stats.js";
 
 const FACETS = ["jurisdiction", "court_level", "outcome", "doc_type"];
 const LEVEL = Object.fromEntries(COURT_LEVELS.map((l) => [l.key, l.label]));
-const ORDERS = [
-  { value: "pipeline", label: "Most useful" },
-  { value: "relevance", label: "Relevance" },
-  { value: "year", label: "Newest" },
-];
+// Sortable columns (descending); ties keep the server's order.
 const SORT = {
-  pipeline: () => 0, // server order: cases used in the views first, then by rank
   relevance: (a, b) => (b.relevance ?? -1) - (a.relevance ?? -1),
   year: (a, b) => (b.year ?? 0) - (a.year ?? 0),
 };
@@ -37,7 +33,7 @@ const SORT = {
 export default function SourcesTab({
   run, province, provinceLabel, focusId, setFocusId, filter, setFilter, colorBy, setColorBy,
 }) {
-  const [order, setOrder] = useState("pipeline");
+  const [order, setOrder] = useState("relevance");
   const cases = runCases(run);
   const passages = runPassages(run);
   const bands = runBands(run);
@@ -55,7 +51,6 @@ export default function SourcesTab({
   const focusCase = cases.find((c) => c.doc_id === focus?.doc_id);
   const strong = cases.filter((c) => c.band === "strong").length;
   const colorFor = (c) => caseColor(c, colorBy, province);
-  const judged = Boolean(run.views.case_landscape?.spec?.judged);
 
   return (
     <>
@@ -89,20 +84,26 @@ export default function SourcesTab({
             </div>
             <RelevanceStrip cases={shown} bands={bands} selectedId={focus?.doc_id} colorFor={colorFor}
               onSelect={(c) => setFocusId(c.evidence_ids[0])} />
-            <div className="row baseline src-order">
-              <span className="lbl grow">Order</span>
-              <Segmented label="Order cases by" options={ORDERS} value={order} onChange={setOrder} />
-            </div>
           </div>
           {shown.length === 0 ? (
             <p className="src-empty muted">No case matches these filters. <button type="button" className="link" onClick={() => setFilter({})}>Clear filters</button></p>
           ) : (
-            <ul className="rows doc-list">
-              {shown.map((c) => (
-                <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
-                  color={colorFor(c)} setFocusId={setFocusId} judged={judged} />
-              ))}
-            </ul>
+            <div className="case-table" role="table" aria-label="Cases">
+              <div className="case-head lbl" role="row">
+                <SortHead id="relevance" label="Relevance" order={order} setOrder={setOrder} />
+                <span role="columnheader">Case</span>
+                <span role="columnheader">Court and level</span>
+                <SortHead id="year" label="Year" order={order} setOrder={setOrder} />
+                <span role="columnheader">Outcome</span>
+                <span role="columnheader" className="num">Passages</span>
+              </div>
+              <ul className="case-rows">
+                {shown.map((c) => (
+                  <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
+                    color={colorFor(c)} setFocusId={setFocusId} />
+                ))}
+              </ul>
+            </div>
           )}
         </section>
 
@@ -113,35 +114,46 @@ export default function SourcesTab({
   );
 }
 
-function CaseRow({ c, on, focusId, color, setFocusId, judged }) {
-  const level = c.doc_type === "case" && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
+function SortHead({ id, label, order, setOrder }) {
+  const on = order === id;
+  return (
+    <button type="button" role="columnheader" aria-sort={on ? "descending" : "none"}
+      className={`sort-head ${on ? "on" : ""}`} onClick={() => setOrder(id)}>
+      {label}{on && <span aria-hidden="true"> ↓</span>}
+    </button>
+  );
+}
+
+// One table row: relevance (number + bar), case (name + citation), court and level,
+// year, outcome chip, passage count.  The open row lists its passages.
+function CaseRow({ c, on, focusId, color, setFocusId }) {
+  const isCase = c.doc_type === "case";
+  const level = isCase && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
   return (
     <li className={`${on ? "open" : ""} ${c.band === "weak" ? "weak" : ""}`}>
-      <button type="button" className="rowlink doc-row" aria-expanded={on} onClick={() => setFocusId(c.evidence_ids[0])}>
-        <span className="doc-line">
-          <i className="dot big" style={{ background: color }} />
-          <span className="doc-name">{c.case_name || c.citation}</span>
-          {judged && !c.used_in_views && (
-            <span className="case-tag muted" title="Judged not relevant to the question, so the summary, Fact Breakdown and maps don't use it">
-              Not in views
-            </span>
-          )}
+      <button type="button" className="case-row" role="row" aria-expanded={on} onClick={() => setFocusId(c.evidence_ids[0])}>
+        <span className="case-rel" role="cell" title="Relevance: the score of this case's best passage (0 to 1)">
+          {c.relevance != null ? (
+            <>
+              <span className="mono">{c.relevance.toFixed(2)}</span>
+              <span className={`rel-bar band-${c.band || "none"}`}><i style={{ width: `${Math.round(c.relevance * 100)}%` }} /></span>
+            </>
+          ) : <span className="muted">n/a</span>}
         </span>
-        <span className="doc-line sub">
-          {c.relevance != null && (
-            <span className="inline" title="Relevance: the score of this case's best passage (0 to 1)">
-              <span className={`rel-bar band-${c.band || "none"}`}>
-                <i style={{ width: `${Math.round(c.relevance * 100)}%` }} />
-              </span>
-              <span className="rel-score mono">{c.relevance.toFixed(2)}</span>
-            </span>
-          )}
-          <Meta mono className="small muted" items={[
-            c.doc_type === "statute" && "Statute", c.citation, c.court_abbrev || c.court, level, c.year,
-            `${c.evidence_ids.length} ${c.evidence_ids.length === 1 ? "passage" : "passages"}`,
-          ]} />
+        <span className="case-name" role="cell">
+          <span className="case-title">
+            <i className="dot big" style={{ background: color }} />
+            <span className="clip" title={c.case_name || c.citation}>{c.case_name || c.citation}</span>
+          </span>
+          <span className="mono small muted clip">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
         </span>
-        {c.outcome && <span className="doc-line sub"><OutcomeChip outcome={c.outcome} /></span>}
+        <span className="case-court" role="cell">
+          <span className="mono clip">{c.court_abbrev || c.court || "n/a"}</span>
+          {level && <span className="small muted clip">{level}</span>}
+        </span>
+        <span className="mono" role="cell">{c.year || ""}</span>
+        <span className="case-outcome" role="cell">{c.outcome && <OutcomeChip outcome={c.outcome} compact />}</span>
+        <span className="mono num" role="cell">{c.evidence_ids.length}</span>
       </button>
       {on && c.evidence_ids.length > 1 && (
         <div className="ev-chips" role="group" aria-label="Passages in this document">

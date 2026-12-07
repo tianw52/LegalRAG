@@ -626,3 +626,21 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
 - **Sources tab:** the tag now marks the exceptions, "Not in views" (judged not
   relevant), instead of "In views" on almost every row.
 - **Tests:** `test_judge.py` covers `select_kept` (drop, cap, top-up) and the fallback.
+
+## 2026-12-07 — Sources: canvas-style case table, views tag removed
+
+- **The case list is now a table** like the canvas.
+  - Header row: Relevance, Case, Court and level, Year, Outcome, Passages (no dot
+    divider in "Court and level"). Every row uses the same CSS grid columns.
+  - Relevance cell: score number above a band-shaded bar.
+  - Case: dot, bold name (ellipsis) and citation.
+  - Court abbreviation over level; year; compact outcome chip (one line, full text on
+    hover); passage count.
+  - Sort by clicking Relevance (default, high to low) or Year in the header; the order
+    switch is gone.
+  - The centre column is wider (`flex: 3 1 560px`). Below 720 px the header hides and
+    rows stack.
+- **The "Not in views" / "In views" tag is removed** (team decision).
+- **Checks:** server-side render of all 22 demos; demo 684 has 6 header cells and 6 cells
+  per row, rows sorted 1.00 to 0.06, no views tag, no dot glyphs. Deployed (frontend
+  only).
