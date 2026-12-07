@@ -592,3 +592,10 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   - No real-browser check: downloading a headless Chrome on the VM was not permitted.
 - **Deployed:** frontend only (`npm run build` + `rsync` to `/srv/legalrag-web/`); the
   site serves `index-C7Lq2vtp.js`.
+- **Follow-up (same day):**
+  - `RelevanceStrip` gains a 0 / 0.5 / 1.0 score axis on the left, faint grid lines,
+    height 96 px, and the selected case's score shown above its bar.
+  - Each case row shows its relevance score (e.g. "0.92") next to the bar.
+  - The strip header names the actual thresholds ("strong from 0.63, related from
+    0.30").
+  - Deployed (frontend only).

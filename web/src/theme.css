@@ -486,7 +486,14 @@ li.open .doc-name { font-weight: 600; }
 .stacked-bar > i, .stacked-bar > .seg { display: block; border: 0; padding: 0; min-width: 3px; }
 .stacked-bar > .seg:hover, .stacked-bar > .seg.on { outline: 2px solid var(--ink); outline-offset: 1px; }
 .stacked-n { color: var(--muted); }
-.relevance-strip { width: 100%; height: 56px; display: block; }
+.relevance-strip-wrap { display: flex; gap: 6px; }
+.relevance-axis { position: relative; width: 26px; flex-shrink: 0; height: 96px; }
+.relevance-axis span.mono { position: absolute; right: 0; transform: translateY(-50%); font-size: 10px; color: var(--muted); }
+.relevance-plot { position: relative; flex: 1; min-width: 0; }
+.relevance-strip { width: 100%; height: 96px; display: block; }
+.relevance-strip .grid-line { stroke: var(--line); vector-effect: non-scaling-stroke; }
+.relevance-sel { position: absolute; transform: translate(-50%, -125%); font-size: 11px; background: var(--paper); padding: 0 3px; pointer-events: none; }
+.rel-score { font-size: 12px; min-width: 2.6em; }
 .relevance-strip .tick { cursor: pointer; }
 .relevance-strip .tick.weak { opacity: .35; }
 .relevance-strip .tick.on { stroke: var(--accent); stroke-width: 2; }

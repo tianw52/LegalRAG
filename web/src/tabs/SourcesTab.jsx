@@ -79,8 +79,12 @@ export default function SourcesTab({
         <section className="src-docs">
           <div className="src-docs-head">
             <div className="row baseline">
-              <h2 className="lbl grow">Relevance</h2>
-              {bands && <span className="small muted">dashed lines: strong and related for this question</span>}
+              <h2 className="lbl grow">Relevance (best passage score)</h2>
+              {bands && (
+                <span className="small muted">
+                  Dashed lines: strong from {bands.strong.toFixed(2)}, related from {bands.related.toFixed(2)} for this question
+                </span>
+              )}
             </div>
             <RelevanceStrip cases={shown} bands={bands} selectedId={focus?.doc_id} colorFor={colorFor}
               onSelect={(c) => setFocusId(c.evidence_ids[0])} />
@@ -120,8 +124,11 @@ function CaseRow({ c, on, focusId, color, setFocusId }) {
         </span>
         <span className="doc-line sub">
           {c.relevance != null && (
-            <span className={`rel-bar band-${c.band || "none"}`} title={`Best passage score ${c.relevance.toFixed(2)}`}>
-              <i style={{ width: `${Math.round(c.relevance * 100)}%` }} />
+            <span className="inline" title="Relevance: the score of this case's best passage (0 to 1)">
+              <span className={`rel-bar band-${c.band || "none"}`}>
+                <i style={{ width: `${Math.round(c.relevance * 100)}%` }} />
+              </span>
+              <span className="rel-score mono">{c.relevance.toFixed(2)}</span>
             </span>
           )}
           <Meta mono className="small muted" items={[
