@@ -284,11 +284,6 @@ li.off .fact-text { text-decoration: line-through; text-decoration-color: var(--
 /* sources: filters, documents, reader */
 .sources { display: flex; flex-wrap: wrap; align-items: stretch; }
 .src-filters { flex: 1 1 240px; max-width: 300px; min-width: 0; padding: 24px 24px 40px var(--gutter); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
-.group-row { gap: 12px; padding: 12px 8px; }
-.group-row.on { background: var(--hover); }
-.group-count { width: 32px; font-size: 28px; flex-shrink: 0; }
-.group-text { display: flex; flex-direction: column; min-width: 0; }
-.group-name { font-size: 15px; font-weight: 600; }
 .src-docs { flex: 1 1 320px; min-width: 0; border-right: 1px solid var(--line); }
 .src-docs-head { padding: 24px 20px 10px; }
 .doc-list { max-height: 820px; overflow-y: auto; }
@@ -496,3 +491,27 @@ li.open .doc-name { font-weight: 600; }
 .relevance-strip .tick.weak { opacity: .35; }
 .relevance-strip .tick.on { stroke: var(--accent); stroke-width: 2; }
 .relevance-strip .band-line { stroke: var(--line-strong); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+
+/* sources tab (step 4): case rows, relevance bars, case card, band shading */
+.src-docs-head { display: flex; flex-direction: column; gap: 10px; }
+.src-order { margin-top: 4px; }
+.src-empty { padding: 20px; }
+.doc-list li.weak .doc-row { opacity: .55; }
+.doc-list li.weak.open .doc-row { opacity: 1; }
+.case-tag { margin-left: auto; flex-shrink: 0; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--ink); border-radius: 3px; }
+.rel-bar { display: inline-block; width: 64px; height: 6px; background: var(--tile-empty); flex-shrink: 0; }
+.rel-bar i { display: block; height: 100%; background: var(--ink); }
+.rel-bar.band-related i { background: var(--muted); }
+.rel-bar.band-weak i { background: var(--other); }
+.case-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--line-strong); }
+.case-card-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.case-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 20px; margin: 0; }
+.case-fact dd { margin: 2px 0 0; font-size: 14px; }
+.reader-text mark.band-strong { background: #F6C3B3; }
+.reader-text mark.band-related { background: var(--mark); }
+.reader-text mark.band-weak { background: #F4EFEC; }
+.reader-text mark.decision { background: #D3ECEA; box-shadow: inset 0 -2px 0 var(--won-brought); }
+.minimap i { background: var(--ink); }
+.minimap i.band-related { background: var(--muted); }
+.minimap i.band-weak { background: var(--other); }
+.minimap i.focus { background: var(--local); }

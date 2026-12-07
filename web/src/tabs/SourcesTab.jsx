@@ -1,159 +1,146 @@
-import { useEffect, useRef, useState } from "react";
-import { api } from "../api.js";
-import HighlightedText, { passageMarks } from "../components/HighlightedText.jsx";
-import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
-import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
-import { groupCounts, runDocuments, runPassages } from "../lib/stats.js";
+// Sources: every retrieved case and statute (design: "Cases hub" canvas,
+// docs/case_views_implementation.md step 4).
+//
+//   left    facets (jurisdiction, court level, outcome, type); counts follow the other filters
+//   centre  relevance strip + case list (pipeline order, relevance or year), weak cases faded
+//   right   CaseReader: the focused case's card, outcome and full text
+//
+// Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
+// tabs share them.  Relevance = best passage score; bands are the question's own
+// (lib/cases.js).  Old demos without cards or bands still render.
+import { useState } from "react";
+import CaseReader from "../components/CaseReader.jsx";
+import FacetList from "../components/FacetList.jsx";
+import FilterBar from "../components/FilterBar.jsx";
 import Meta from "../components/Meta.jsx";
+import OutcomeChip from "../components/OutcomeChip.jsx";
+import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
+import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
+import {
+  COURT_LEVELS, FACET_TITLE, caseColor, facetCounts, filterCases, hasOutcomes, runBands, runCases,
+} from "../lib/cases.js";
+import { runPassages } from "../lib/stats.js";
 
-const TYPES = [
-  { value: "all", label: "All" },
-  { value: "case", label: "Cases" },
-  { value: "statute", label: "Statutes" },
+const FACETS = ["jurisdiction", "court_level", "outcome", "doc_type"];
+const LEVEL = Object.fromEntries(COURT_LEVELS.map((l) => [l.key, l.label]));
+const ORDERS = [
+  { value: "pipeline", label: "Most useful" },
+  { value: "relevance", label: "Relevance" },
+  { value: "year", label: "Newest" },
 ];
+const SORT = {
+  pipeline: () => 0, // server order: cases used in the views first, then by rank
+  relevance: (a, b) => (b.relevance ?? -1) - (a.relevance ?? -1),
+  year: (a, b) => (b.year ?? 0) - (a.year ?? 0),
+};
 
-// Where the sources come from (filter), documents (most relevant first), and a
-// full-text reader of the focused passage, every retrieved passage in that
-// document highlighted by its offsets.
-export default function SourcesTab({ run, province, provinceLabel, focusId, setFocusId }) {
-  const docs = runDocuments(run);
+export default function SourcesTab({
+  run, province, provinceLabel, focusId, setFocusId, filter, setFilter, colorBy, setColorBy,
+}) {
+  const [order, setOrder] = useState("pipeline");
+  const cases = runCases(run);
   const passages = runPassages(run);
-  const [group, setGroup] = useState(null);
-  const [type, setType] = useState("all");
-  const [texts, setTexts] = useState({}); // doc_id → document (cache for this run)
-  const [error, setError] = useState("");
-  const markRef = useRef(null);
-
-  const focus = passages.find((p) => p.evidence_id === focusId) || passages[0];
-  const doc = focus ? texts[focus.doc_id] : null;
-
-  useEffect(() => {
-    if (!focus || texts[focus.doc_id]) return;
-    setError("");
-    api.document(focus.doc_id)
-      .then((d) => setTexts((cur) => ({ ...cur, [focus.doc_id]: d })))
-      .catch((e) => setError(e.message));
-  }, [focus?.doc_id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    markRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [doc, focus?.evidence_id]);
-
+  const bands = runBands(run);
   const topic = run.plan?.topic || "Sources";
-  if (!passages.length) return <><TabHead title={topic} /><section className="band"><Pending label="Retrieving sources…" /></section></>;
 
-  const groupOf = (d) => jurisdictionGroup(d.jurisdiction, province);
-  const counts = groupCounts(docs, province);
-  const shown = docs.filter((d) => (!group || groupOf(d) === group) && (type === "all" || (d.doc_type || "case") === type));
-  const docPassages = focus ? passages.filter((p) => p.doc_id === focus.doc_id) : [];
+  if (!passages.length) {
+    return <><TabHead title={topic} /><section className="band"><Pending label="Retrieving sources…" /></section></>;
+  }
+
+  const outcomes = hasOutcomes(cases);
+  const facets = FACETS.filter((k) => k !== "outcome" || outcomes);
+  const opts = { province, provinceLabel };
+  const shown = filterCases(cases, filter, opts).slice().sort(SORT[order]);
+  const focus = passages.find((p) => p.evidence_id === focusId) || passages.find((p) => p.doc_id === shown[0]?.doc_id) || passages[0];
+  const focusCase = cases.find((c) => c.doc_id === focus?.doc_id);
+  const strong = cases.filter((c) => c.band === "strong").length;
+  const colorFor = (c) => caseColor(c, colorBy, province);
 
   return (
     <>
       <TabHead title={topic}>
-        <Meta className="lbl" items={[`${docs.length} documents`, `${passages.length} passages`]} />
+        <Meta className="lbl" items={[
+          `Shown ${shown.length} of ${cases.length}`,
+          bands && `${strong} strong ${strong === 1 ? "match" : "matches"}`,
+          `${passages.length} passages`,
+        ]} />
       </TabHead>
+      <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel}
+        colorBy={colorBy} onColorBy={outcomes ? setColorBy : null} />
       <div className="sources">
-        <aside className="src-filters">
-          <div className="row baseline">
-            <h2 className="lbl grow">Where they come from</h2>
-            {group && <button type="button" className="link small" onClick={() => setGroup(null)}>Show all</button>}
-          </div>
-          <ul className="rows">
-            {GROUP_ORDER.filter((g) => counts[g]).map((g) => (
-              <li key={g}>
-                <button
-                  type="button"
-                  className={`rowlink group-row ${group === g ? "on" : ""}`}
-                  aria-pressed={group === g}
-                  style={{ opacity: group && group !== g ? 0.5 : 1 }}
-                  onClick={() => setGroup(group === g ? null : g)}
-                >
-                  <span className="disp group-count">{counts[g]}</span>
-                  <span className="group-text">
-                    <span className="inline group-name"><i className="dot" style={{ background: GROUP_COLOR[g] }} />{groupLabel(g, provinceLabel)}</span>
-                    <span className="small muted">{courtsOf(docs.filter((d) => groupOf(d) === g))}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <h2 className="lbl">Type</h2>
-          <Segmented label="Document type" options={TYPES} value={type} onChange={setType} />
+        <aside className="src-filters" aria-label="Filters">
+          {facets.map((k) => (
+            <FacetList key={k} title={FACET_TITLE[k]} items={facetCounts(cases, k, filter, opts)}
+              selected={filter[k] ?? null} onSelect={(v) => setFilter({ ...filter, [k]: v })} />
+          ))}
+          <p className="small muted">Counts update with the other filters.</p>
         </aside>
 
         <section className="src-docs">
-          <div className="row baseline src-docs-head">
-            <h2 className="lbl grow"><Meta items={["Documents", "Most relevant first"]} /></h2>
-            <span className="lbl">{shown.length} of {docs.length}</span>
+          <div className="src-docs-head">
+            <div className="row baseline">
+              <h2 className="lbl grow">Relevance</h2>
+              {bands && <span className="small muted">dashed lines: strong and related for this question</span>}
+            </div>
+            <RelevanceStrip cases={shown} bands={bands} selectedId={focus?.doc_id} colorFor={colorFor}
+              onSelect={(c) => setFocusId(c.evidence_ids[0])} />
+            <div className="row baseline src-order">
+              <span className="lbl grow">Order</span>
+              <Segmented label="Order cases by" options={ORDERS} value={order} onChange={setOrder} />
+            </div>
           </div>
-          <ul className="rows doc-list">
-            {shown.map((d) => {
-              const on = focus?.doc_id === d.doc_id;
-              const color = GROUP_COLOR[groupOf(d)];
-              return (
-                <li key={d.doc_id} className={on ? "open" : ""}>
-                  <button type="button" className="rowlink doc-row" aria-expanded={on} onClick={() => setFocusId(d.evidence_ids[0])}>
-                    <span className="doc-line">
-                      <i className="dot big" style={{ background: color }} />
-                      <span className="doc-name">{d.case_name || d.citation}</span>
-                    </span>
-                    <span className="doc-line sub">
-                      <Meta mono className="small muted" items={[d.doc_type === "statute" && "Statute", d.citation, d.court_abbrev || d.court, d.year]} />
-                      <span className="pips" aria-label={`${d.evidence_ids.length} passages`}>
-                        {d.evidence_ids.slice(0, 5).map((id) => <i key={id} style={{ background: color }} />)}
-                      </span>
-                    </span>
-                  </button>
-                  {on && d.evidence_ids.length > 1 && (
-                    <div className="ev-chips" role="group" aria-label="Passages in this document">
-                      {d.evidence_ids.map((id) => (
-                        <button key={id} type="button" className={`ev ${id === focus.evidence_id ? "on" : ""}`} aria-pressed={id === focus.evidence_id} onClick={() => setFocusId(id)}>
-                          {id}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {shown.length === 0 ? (
+            <p className="src-empty muted">No case matches these filters. <button type="button" className="link" onClick={() => setFilter({})}>Clear filters</button></p>
+          ) : (
+            <ul className="rows doc-list">
+              {shown.map((c) => (
+                <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
+                  color={colorFor(c)} setFocusId={setFocusId} />
+              ))}
+            </ul>
+          )}
         </section>
 
-        <article className="src-reader" aria-live="polite">
-          {focus && (
-            <header className="reader-head">
-              <div className="grow">
-                <span className="lbl inline">
-                  <i className="dot" style={{ background: GROUP_COLOR[groupOf(focus)] }} />
-                  <Meta items={[focus.doc_type === "statute" ? "Statute" : "Decision", focus.citation, focus.court, focus.year, focus.evidence_id]} />
-                </span>
-                <h2 className="reader-title">{focus.case_name || focus.citation}</h2>
-              </div>
-              {focus.url && <a className="pill" href={focus.url} target="_blank" rel="noreferrer">CanLII ↗</a>}
-            </header>
-          )}
-          {error && <p className="error small">{error}</p>}
-          {!doc && !error && <Pending label="Loading document…" />}
-          {doc && (
-            <div className="reader">
-              <div className="minimap" aria-hidden="true">
-                {passageMarks(doc.text.length, docPassages).map((m) => (
-                  <i key={m.id} style={{ top: `${m.top}%`, background: m.id === focus.evidence_id ? "var(--local)" : "var(--ink)" }} />
-                ))}
-              </div>
-              <div className="reader-text">
-                <HighlightedText text={doc.text} passages={docPassages} focusId={focus.evidence_id} markRef={markRef} />
-              </div>
-            </div>
-          )}
-        </article>
+        <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
+          passages={passages.filter((p) => p.doc_id === focus?.doc_id)} />
       </div>
     </>
   );
 }
 
-// "SKCA, SKKB, statutes" — the courts behind a jurisdiction group.
-function courtsOf(docs) {
-  const names = [...new Set(docs.map((d) => (d.doc_type === "statute" ? "statutes" : d.court_abbrev || d.court)).filter(Boolean))];
-  return names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "");
+function CaseRow({ c, on, focusId, color, setFocusId }) {
+  const level = c.doc_type === "case" && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
+  return (
+    <li className={`${on ? "open" : ""} ${c.band === "weak" ? "weak" : ""}`}>
+      <button type="button" className="rowlink doc-row" aria-expanded={on} onClick={() => setFocusId(c.evidence_ids[0])}>
+        <span className="doc-line">
+          <i className="dot big" style={{ background: color }} />
+          <span className="doc-name">{c.case_name || c.citation}</span>
+          {c.used_in_views && <span className="case-tag" title="The LLM views (facts, summary, maps) were built from this case">In views</span>}
+        </span>
+        <span className="doc-line sub">
+          {c.relevance != null && (
+            <span className={`rel-bar band-${c.band || "none"}`} title={`Best passage score ${c.relevance.toFixed(2)}`}>
+              <i style={{ width: `${Math.round(c.relevance * 100)}%` }} />
+            </span>
+          )}
+          <Meta mono className="small muted" items={[
+            c.doc_type === "statute" && "Statute", c.citation, c.court_abbrev || c.court, level, c.year,
+            `${c.evidence_ids.length} ${c.evidence_ids.length === 1 ? "passage" : "passages"}`,
+          ]} />
+        </span>
+        {c.outcome && <span className="doc-line sub"><OutcomeChip outcome={c.outcome} /></span>}
+      </button>
+      {on && c.evidence_ids.length > 1 && (
+        <div className="ev-chips" role="group" aria-label="Passages in this document">
+          {c.evidence_ids.map((id) => (
+            <button key={id} type="button" className={`ev ${id === focusId ? "on" : ""}`} aria-pressed={id === focusId}
+              onClick={() => setFocusId(id)}>
+              {id}
+            </button>
+          ))}
+        </div>
+      )}
+    </li>
+  );
 }

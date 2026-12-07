@@ -489,6 +489,18 @@ Differences from the description below:
 
 ### Step 4: Sources tab upgrade (M)
 
+**Status (2026-12-07): done and deployed (frontend only).**
+- The case list is a two-line row per case rather than a wide table, because the centre
+  column is narrow beside the reader. Order options: "Most useful" (pipeline order),
+  relevance, newest.
+- The "Used in the views" tag reads "In views".
+- Passages are shaded by their own score's band.
+- "Jump to the decision" uses the verified outcome quote, else the regex hint (offsets
+  checked against the reader text: 12 of 12).
+- Checked by a server-side render of all 22 demos with three filter combinations: rows,
+  strip ticks and filter chips match `filterCases`. Not yet clicked through in a real
+  browser.
+
 `tabs/SourcesTab.jsx` keeps its name, id (`sources`) and label. It's rebuilt with the
 canvas layout:
 - **Title band:** topic, "Shown x of N", strong matches, passages.

@@ -1,23 +1,34 @@
 // Full document text with retrieved passages marked by character offsets.
-// passages: [{evidence_id, char_start, char_end}]; overlapping ranges are merged.
-export default function HighlightedText({ text, passages, focusId, markRef }) {
+// passages: [{evidence_id, char_start, char_end, band?}]; overlapping ranges are
+// merged (a later range only marks what an earlier one didn't).  `band`
+// ("strong" | "related" | "weak") shades the mark by relevance.
+// decision: optional {start, end, ref}: the sentence stating the result
+// (case outcome quote), marked so "Jump to the decision" can scroll to it.
+export default function HighlightedText({ text, passages, focusId, markRef, decision }) {
   const ranges = passages
     .filter((p) => p.char_start != null && p.char_end != null)
-    .map((p) => ({ start: p.char_start, end: p.char_end, id: p.evidence_id }))
-    .sort((a, b) => a.start - b.start);
+    .map((p) => ({ start: p.char_start, end: p.char_end, id: p.evidence_id, band: p.band }));
+  if (decision && decision.start != null) {
+    ranges.push({ start: decision.start, end: decision.end, id: null, decision: true });
+  }
+  ranges.sort((a, b) => a.start - b.start);
   const out = [];
   let pos = 0;
   ranges.forEach((r, i) => {
     const start = Math.max(r.start, pos);
-    if (start >= r.end) return; // fully inside a previous passage
+    if (start >= r.end) return; // fully inside a previous range
     if (start > pos) out.push(text.slice(pos, start));
-    const focus = r.id === focusId;
-    out.push(
-      <mark key={i} className={focus ? "focus" : ""} ref={focus ? markRef : undefined}>
-        <span className="mark-id">{r.id}</span>
-        {text.slice(start, r.end)}
-      </mark>
-    );
+    if (r.decision) {
+      out.push(<mark key={i} className="decision" ref={decision.ref}>{text.slice(start, r.end)}</mark>);
+    } else {
+      const focus = r.id === focusId;
+      out.push(
+        <mark key={i} className={`${focus ? "focus" : ""} ${r.band ? `band-${r.band}` : ""}`.trim()} ref={focus ? markRef : undefined}>
+          <span className="mark-id">{r.id}</span>
+          {text.slice(start, r.end)}
+        </mark>
+      );
+    }
     pos = r.end;
   });
   out.push(text.slice(pos));
@@ -29,5 +40,5 @@ export function passageMarks(textLength, passages) {
   if (!textLength) return [];
   return passages
     .filter((p) => p.char_start != null)
-    .map((p) => ({ id: p.evidence_id, top: (p.char_start / textLength) * 100 }));
+    .map((p) => ({ id: p.evidence_id, band: p.band, top: (p.char_start / textLength) * 100 }));
 }

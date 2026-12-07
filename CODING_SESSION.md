@@ -562,3 +562,33 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   - judge result at 12.1 s (6 kept);
   - all views done at 58.9 s, with no errors.
 - **Not pushed:** this server has no GitHub login; push from the laptop.
+
+## 2026-12-07 — Plan step 4: Sources tab upgrade (frontend, deployed)
+
+- **`tabs/SourcesTab.jsx`** rebuilt on the "Cases hub" canvas; the tab keeps its name.
+  - Left: `FacetList` for jurisdiction, court level, outcome and type, with counts under
+    the other filters.
+  - Centre: `RelevanceStrip` (band lines, weak cases faded), an order switch ("Most
+    useful" = pipeline order, relevance, newest), and two-line case rows: relevance bar
+    shaded by band, citation, court, level, year, passage count, `OutcomeChip`, and an
+    "In views" tag for cases the judge kept.
+  - Filters are shared via `run.filter` and `run.colorBy` (`setFilter` and `setColorBy` in
+    `Exploration.jsx`); `FilterBar` above.
+- **New `components/CaseReader.jsx`:**
+  - outcome chip and group, and "Jump to the decision" (verified outcome quote, else the
+    regex hint);
+  - a case card box with only the known facts (parties with type, length, decision date,
+    registry, top statutes, cited cases, self-represented);
+  - the full text with passages and minimap shaded by the band of each passage's own
+    score.
+- **`HighlightedText`:** `band` per passage and an optional `decision` range.
+- **`lib/cases.js`:** `bandOf` and `runBands` (+1 test, 6 in total). The dead
+  `.group-*` CSS is removed.
+- **Checks:**
+  - outcome quote offsets line up with `/api/document` text (12 of 12 sampled);
+  - server-side render of all 22 demos, including Sources with three filter
+    combinations: list rows, strip ticks and chips equal `filterCases()`, and no dot
+    glyphs.
+  - No real-browser check: downloading a headless Chrome on the VM was not permitted.
+- **Deployed:** frontend only (`npm run build` + `rsync` to `/srv/legalrag-web/`); the
+  site serves `index-C7Lq2vtp.js`.

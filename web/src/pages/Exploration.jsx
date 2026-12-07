@@ -104,6 +104,11 @@ export default function Exploration({ run, profile, options, userProvince, rende
     onTrace: run.traceId ? () => setShowTrace(true) : null,
     setAnswer: (factId, value) => updateRun((r) => ({ ...r, answers: { ...r.answers, [factId]: value } })),
     canWiden: !!userProvince,
+    // Case filters and colours shared by Sources, Outcomes and Timeline (lib/cases.js)
+    filter: run.filter || {},
+    setFilter: (f) => updateRun((r) => ({ ...r, filter: Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) })),
+    colorBy: run.colorBy || "jurisdiction",
+    setColorBy: (c) => updateRun((r) => ({ ...r, colorBy: c })),
   };
 
   return (

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  caseColor, facetCounts, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
+  bandOf, caseColor, facetCounts, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
 } from "./cases.js";
 
 const doc = (id, extra = {}) => ({ doc_id: id, evidence_ids: ["e1"], jurisdiction: "BC", doc_type: "case", ...extra });
@@ -63,4 +63,13 @@ test("groupBy keeps first-seen order", () => {
   const g = groupBy(CASES, (c) => c.jurisdiction);
   assert.deepEqual([...g.keys()], ["BC", "federal"]);
   assert.deepEqual(g.get("federal").map((c) => c.doc_id), ["b", "s"]);
+});
+
+test("bandOf mirrors the server rule", () => {
+  const bands = { strong: 0.7, related: 0.3 };
+  assert.equal(bandOf(0.7, bands), "strong");
+  assert.equal(bandOf(0.3, bands), "related");
+  assert.equal(bandOf(0.29, bands), "weak");
+  assert.equal(bandOf(null, bands), "weak");
+  assert.equal(bandOf(0.9, null), null);
 });

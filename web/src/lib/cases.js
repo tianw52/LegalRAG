@@ -149,6 +149,18 @@ export function groupBy(cases, keyFn) {
   return groups;
 }
 
+// Band of any score under the question's thresholds ({strong, related} from case_landscape);
+// same rule as legalrag/explore/cases.py.  null when the run has no bands (old demo).
+export function bandOf(score, bands) {
+  if (!bands) return null;
+  const s = score || 0;
+  return s >= bands.strong ? "strong" : s >= bands.related ? "related" : "weak";
+}
+
+export function runBands(run) {
+  return run?.views?.case_landscape?.spec?.relevance_bands || null;
+}
+
 export function hasOutcomes(cases) {
   return cases.some((c) => c.outcome);
 }

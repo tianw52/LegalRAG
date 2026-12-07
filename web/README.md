@@ -29,7 +29,7 @@ src/
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
     WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
-    SourcesTab.jsx       jurisdiction/type filters · documents · full-text reader with highlights
+    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case list, CaseReader
     TimelineTab.jsx      lanes per jurisdiction group on a year axis
     RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
   components/            reusable UI
@@ -38,9 +38,10 @@ src/
     ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers
     ProvinceTiles.jsx    tile map of Canada (onboarding picker)
     primitives.jsx       Dot, JurisdictionLegend, SplitBar, Switch, Segmented, SourceLinks, Pending, TabHead, Skeleton
-    HighlightedText.jsx  document text with passages marked by char offsets; minimap marks
+    HighlightedText.jsx  document text with passages marked by char offsets (shaded by band) + decision quote; minimap marks
     DemoViz.jsx          wrapper around the Demo renderers (window.VizRenderers)
     TracePanel.jsx       "Under the hood" drawer (GET /api/traces/{id})
+    CaseReader.jsx       Sources' right column: outcome, case card, full text shaded by band, jump to the decision
     Meta.jsx             metadata row (court, year, citation, …) spaced by CSS gap; no dot dividers
     OutcomeChip.jsx      a case's outcome: the court's words, coloured by who succeeded
     FilterBar.jsx        active case filters as removable chips + "Colour by" switch
