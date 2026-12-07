@@ -453,3 +453,79 @@ Runbook: `docs/lab_experiment_2026-12.md`. Lab machine, vLLM Qwen/Qwen3-30B-A3B-
   known_hosts), so `data/app/case_outcomes.jsonl` (≈0.5 MB) goes through the laptop. Then on
   Arbutus: `python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2`.
 - **Not done:** Part B.
+
+## 2026-12-07 — Arbutus: case cards v2 with the lab outcomes
+
+- `data/app/case_outcomes.jsonl` arrived from the lab (1,065 cases, model `qwen3` on the
+  lab vLLM). Ran `python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2`.
+- **Results:**
+  - 1,065 of 1,065 cases have an outcome;
+  - groups: earlier decision reviewed 468, procedural ruling 171, responsibility decided
+    154, penalty or remedy set 142, sent back 64, unknown 66 (no disposition 36, quote not
+    verified 30);
+  - succeeded: answered 588, brought 350, unclear 94, partly 33.
+- **Index and snapshot:** `canlegal-cases` has 1,117 cards, and `outcome.group` can be
+  aggregated. The snapshot `canlegal/canlegal-cases-v2` reports SUCCESS; v1 is kept.
+- A6 is now done. The hand-check scores and the team's acceptance are in the lab entry
+  above. Known weak spot: `succeeded` when the government brings the case.
+
+## 2026-12-07 — Plan step 2: pipeline, case judge, cards per question
+
+Plan: `docs/case_views_implementation.md` step 2. The code is written and tested, but not
+deployed: `legalrag-api` still runs the old code until it's restarted.
+
+- **Pipeline:**
+  - retrieve 60 chunks;
+  - the cross-encoder keeps 40 (`retrieval.rerank_keep`);
+  - dedup keeps ≤3 per case (`cases.passages_per_case`), giving evidence `e1..eN` in
+    rerank order;
+  - the case judge takes the top 20 cases and keeps 10;
+  - the views get ≤20 passages, round-robin over the kept cases
+    (`generator.max_passages`).
+
+  `evidence_k` and `llm_evidence_k` are gone. The views may cite only the passages they
+  saw, plus `q`.
+- **New `legalrag/explore/cases.py`** (pure functions except `load_cards`):
+  - `dedup_chunks`;
+  - `group_cases`, where relevance is the best passage score (MaxP, never the sum);
+  - `relevance_bands`, where strong is ≥ μ+σ and related ≥ μ of all 60 scores;
+  - `generator_passages`;
+  - `load_cards`, one mget to `canlegal-cases` returning compact cards; `{}` plus one
+    warning if the index is missing.
+- **New `legalrag/explore/judge.py` + `prompts/case_judge.yaml`:**
+  - one `CaseJudgement` call per case (`why` first, then `relevance`), all in parallel;
+  - order is the label, then the rerank position;
+  - a failed call counts as `related`; `not_relevant` is never kept unless every case got
+    it;
+  - if the step times out (30 s) or every call fails, the order falls back to the rerank
+    order and a `view_error` is sent.
+  - The reasons go to the trace only.
+- **Engine:**
+  - `case_landscape` is sent twice: right after retrieval (bands and cards), then after
+    the judge (`used_in_views`, `judge_rank`);
+  - new `judging` status;
+  - trace steps `dedup` and `case_judge`.
+- **`views.py`:** `_documents` is replaced by `cases.group_cases`. `_run` is renamed
+  `run_agent`, and `test_views` was updated to match.
+- **OpenSearch client:** `knn_search`, `bm25_search` and `hybrid_search` now exclude
+  `embedding` from `_source` (the 2026-11-23 failure mode). New `mget(index, ids,
+  includes)`.
+- **Chat:** at most `chat.max_passages` (20) passages, those of the case being viewed
+  (any `eN` in the context) first.
+- **Rewrite leak fixed:** the example citation is gone from `formulator.yaml` and the
+  `citation_filter` description, and a rule says never to add names, citations or facts.
+  `formulate("mkhljk.")` now returns "mkhljk".
+- **Tests:** `tests/explore/test_cases.py` (8) and `test_judge.py` (5). The suite passes
+  except the known `test_metadata_propagated`.
+- **Live run** (in-process, embedder and reranker on CPU so the live GPU is untouched;
+  demo 684's question):
+  - 31 passages from 17 cases, cards found for 17 of 17;
+  - bands: strong 0.92, related 0.55;
+  - the judge made 17 calls in 2.0 s (30–47 output tokens each) and kept 10;
+  - Fact Breakdown and the comparison view built fine.
+  - The judge is lenient: most cases were labelled `on_point`, and *Wiebe Door* (the
+    leading test case) came 11th, so it wasn't kept.
+- **Watch:** the concept map failed on all three attempts by hitting the 2,500-token
+  output cap (cut-off JSON). That's a known failure, but with 20 passages instead of 15
+  it may happen more often. The step 8 demo rebuild will show the failure rate; if it
+  rises, set `generator.max_passages: 15`.

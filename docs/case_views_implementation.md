@@ -381,6 +381,16 @@ Part A. Small differences from the description below:
 
 ### Step 2: Pipeline and cases per question (M)
 
+**Status (2026-12-07): done; not yet deployed** (the API restart is pending). A live
+run, with the embedder and reranker on CPU:
+- 31 passages from 17 cases, 17 of 17 cards found;
+- the judge made 17 calls in 2.0 s (30–47 output tokens each) and kept 10;
+- the rewrite of "mkhljk." now stays "mkhljk".
+
+Differences from the description below:
+- the judge's `evidence` field was dropped (reasons aren't shown, §4);
+- the views may cite only the passages they were given, plus `q`.
+
 - **`legalrag/explore/cases.py`** (new, pure functions; the docstring states the MaxP and
   band rules):
   - `dedup_cases(ranked, per_case) -> list[dict]`: groups the kept chunks by `doc_id` and

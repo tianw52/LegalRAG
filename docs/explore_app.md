@@ -117,7 +117,8 @@ Items marked ✅ were decided in the 2026-10-12 session; the others are open.
    - Verify the `CM` code.
    - 73 documents (6.5%) still resolve to `unknown`, mostly `CANLII`-cited ones. Map them manually, infer from the text, or leave as is.
 9. **Retrieval sizes** (`explore_policy.yaml → retrieval`). Open:
-   - `top_k` 60, `evidence_k` 20, `llm_evidence_k` 15;
+   - `top_k` 60, `rerank_keep` 40, `cases.passages_per_case` 3, `case_judge` 20 → 10,
+     `generator.max_passages` 20 (see `docs/case_views_implementation.md` §1);
    - `use_formulator` (adds one LLM call).
 10. **Embedding.** ✅ Qwen3-Embedding-0.6B with no query instruction prompt (same as UBC). Open: whether to try `prompt_name="query"` for queries.
 11. **Chunking.** ✅ Flat RCTS, 1024 characters, 128 overlap, LangChain-style whole-piece overlap.

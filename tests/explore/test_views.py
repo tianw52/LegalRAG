@@ -19,7 +19,7 @@ async def test_fact_toggle_ids_are_unique(monkeypatch):
         return out
 
     monkeypatch.setattr(views, "_agent", lambda *a, **k: None)
-    monkeypatch.setattr(views, "_run", fake_run)
+    monkeypatch.setattr(views, "run_agent", fake_run)
     ctx = {"question": "q", "evidence": "", "audience": "", "goal_hint": "", "interests": "", "province": ""}
 
     view = await views.fact_toggle(ctx, {"q"})

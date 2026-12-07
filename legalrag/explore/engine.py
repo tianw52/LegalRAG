@@ -2,9 +2,15 @@
 
 Flow (events are yielded as soon as each step finishes):
 
-    formulate (LLM, optional) → retrieve (dense kNN by default; jurisdiction from profile)
-      → rerank → evidence + built-in views (case landscape, case timeline)
-      → in parallel: fact toggles (LLM)  |  planner (agent) → ad-hoc views
+    formulate (LLM, optional) → retrieve 60 chunks (dense kNN by default; jurisdiction
+      from profile) → cross-encoder rerank, keep 40 → dedup (≤3 chunks per case)
+      → evidence + built-in views (case landscape with bands and cards, case timeline)
+      → case judge (LLM, one call per top case, parallel) keeps 10 cases
+      → in parallel: fact toggles (LLM)  |  planner (agent) → ad-hoc views,
+        all built from the kept cases' passages (round-robin, ≤ generator.max_passages)
+
+Pipeline and relevance rules: docs/case_views_implementation.md §1–§3,
+explore/cases.py and explore/judge.py.
 
 There is deliberately no free-text answer step: the outputs are structures
 the user explores, each item citing retrieved evidence.
@@ -25,6 +31,14 @@ from typing import Any, Literal
 from legalrag.core.config import settings
 from legalrag.core.models import RetrievedChunk, StructuredQuery
 from legalrag.explore import views
+from legalrag.explore.cases import (
+    dedup_chunks,
+    generator_passages,
+    group_cases,
+    load_cards,
+    relevance_bands,
+)
+from legalrag.explore.judge import judge_cases
 from legalrag.explore.profile import UserProfile, filter_province
 from legalrag.explore.schemas import Evidence, ExplorationPlan, View
 from legalrag.explore.trace import Trace, TraceStore
@@ -48,6 +62,9 @@ class ExplorationEngine:
         self._juris_cfg = policy["jurisdiction_policy"]
         self._question_id = policy["grounding"]["question_evidence_id"]
         self._extra_view_timeout = policy["planner"]["extra_view_timeout_s"]
+        self._cases_cfg = policy["cases"]
+        self._judge_cfg = policy["case_judge"]
+        self._generator_cfg = policy["generator"]
 
         embedder = build_embedder(
             model_name=settings.explore.embedding_model,
@@ -158,9 +175,9 @@ class ExplorationEngine:
     def _rerank(
         self, sq: StructuredQuery, candidates: list[RetrievedChunk], trace: Trace
     ) -> list[RetrievedChunk]:
-        """Score every candidate; keep the top evidence_k."""
+        """Score every candidate; return all of them, best first (the caller keeps ``rerank_keep``)."""
         query = sq.reformulated_query or sq.raw_query
-        keep = self._retrieval_cfg["evidence_k"]
+        keep = self._retrieval_cfg["rerank_keep"]
         with trace.step(
             "rerank", model=settings.explore.reranker_model, query=query, keep=keep
         ) as rec:
@@ -179,12 +196,12 @@ class ExplorationEngine:
             trace.log_rows(
                 f"kept {min(keep, len(ranked))} after rerank (rerank score | retrieval rank):",
                 [
-                    f"e{i:<3} {rc.rerank_score or 0:.4f} | #{retrieval_rank[rc.chunk.chunk_id]:<3} "
+                    f"#{i:<3} {rc.rerank_score or 0:.4f} | #{retrieval_rank[rc.chunk.chunk_id]:<3} "
                     f"{(rc.chunk.metadata.citation or '')[:28]:<28} {rc.chunk.metadata.jurisdiction or ''}"
                     for i, rc in enumerate(ranked[:keep], start=1)
                 ],
             )
-            return ranked[:keep]
+            return ranked
 
     def _evidence(self, question: str, chunks: list[RetrievedChunk]) -> list[Evidence]:
         items = [Evidence(evidence_id=self._question_id, kind="question", text=question)]
@@ -243,7 +260,12 @@ class ExplorationEngine:
         jurisdictions = self._jurisdictions(profile, scope)
         yield {"event": "status", "stage": "retrieving", "message": "Searching Canadian legal sources…"}
         candidates, relaxed = await asyncio.to_thread(self._search, sq, jurisdictions, trace)
-        chunks = await asyncio.to_thread(self._rerank, sq, candidates, trace)
+        ranked = await asyncio.to_thread(self._rerank, sq, candidates, trace)
+        with trace.step("dedup", per_case=self._cases_cfg["passages_per_case"]) as rec:
+            chunks = dedup_chunks(ranked[: self._retrieval_cfg["rerank_keep"]],
+                                  self._cases_cfg["passages_per_case"])
+            bands = relevance_bands([rc.rerank_score for rc in ranked])
+            rec.update(passages=len(chunks), cases=len({rc.chunk.doc_id for rc in chunks}), bands=bands)
         yield {
             "event": "query",
             "reformulated": sq.reformulated_query,
@@ -256,8 +278,13 @@ class ExplorationEngine:
 
         evidence = self._evidence(question, chunks)
         yield {"event": "evidence", "items": [e.model_dump() for e in evidence]}
-        with trace.step("builtin_views"):
-            builtins = [views.case_landscape(evidence), views.case_timeline(evidence)]
+        cases = group_cases(evidence)
+        with trace.step("builtin_views", cards_index=self._cases_cfg["cards_index"]) as rec:
+            cards = await asyncio.to_thread(
+                load_cards, self.os_client, self._cases_cfg["cards_index"], [c["doc_id"] for c in cases]
+            )
+            rec["cards_found"] = len(cards)
+            builtins = [views.case_landscape(evidence, bands=bands, cards=cards), views.case_timeline(evidence)]
         for view in builtins:
             yield {"event": "view", "view": view.model_dump()}
 
@@ -265,12 +292,20 @@ class ExplorationEngine:
             yield {"event": "done", "trace_id": trace.trace_id}
             return
 
-        valid_ids = {e.evidence_id for e in evidence}
-        ctx = views.prompt_context(
-            question,
-            profile,
-            views.format_evidence(evidence[1:], self._retrieval_cfg["llm_evidence_k"]),
-        )
+        yield {"event": "status", "stage": "judging", "message": "Weighing the cases…"}
+        with trace.step("case_judge", candidates=min(len(cases), self._judge_cfg["candidates"])) as rec:
+            judge = await judge_cases(question, cases, evidence[1:], self._judge_cfg, trace)
+            rec.update(kept=judge["kept"], labels=judge["labels"], fallback=judge["fallback"])
+        if judge["fallback"]:
+            yield {"event": "view_error", "view_id": "case_judge",
+                   "message": f"Case ranking used search scores only ({judge['fallback']})."}
+        yield {"event": "view", "view": views.case_landscape(
+            evidence, bands=bands, cards=cards, judge=judge).model_dump()}
+
+        limit = self._generator_cfg["max_passages"]
+        passages = generator_passages(judge["kept"], cases, evidence, limit)
+        valid_ids = {self._question_id, *(e.evidence_id for e in passages)}
+        ctx = views.prompt_context(question, profile, views.format_evidence(passages, limit))
 
         yield {"event": "status", "stage": "building", "message": "Building views…"}
         pending: dict[asyncio.Task, str] = {

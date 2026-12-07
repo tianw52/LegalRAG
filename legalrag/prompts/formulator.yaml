@@ -19,10 +19,14 @@ system: |
   }
 
   Rules:
-  - reformulated_query  – keep it factual and precise; strip filler words.
+  - reformulated_query  – keep it factual and precise; strip filler words. Use only what
+                          the user wrote: never add a case name, citation, statute, place or
+                          fact that is not in the question. If the question is not a
+                          legal question (e.g. random characters), repeat it unchanged.
   - lexical_keywords    – legal terms, party names, statutes; 3–8 items.
   - court_filter        – only if the user explicitly names a specific court.
-  - citation_filter     – only if the user supplies a neutral citation (e.g. "2010 BCCA 220").
+  - citation_filter     – only if the user's question itself contains a neutral citation;
+                          otherwise null.
   - date_from / date_to – ISO dates; null when no date range is mentioned.
   - Return ONLY the JSON object, no explanation or markdown.
 

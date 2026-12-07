@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 _MAX_HISTORY = 8                      # earlier turns sent back to the model
 _CITE = re.compile(r"\[(e\d+(?:\s*,\s*e\d+)*)\]")
 _THINK = re.compile(r"<think>.*?</think>\s*", re.S)
+_EVIDENCE_ID = re.compile(r"\be\d+\b")
 
 
 class ChatTurn(BaseModel):
@@ -58,9 +59,22 @@ def clean_citations(text: str, valid_ids: set[str]) -> tuple[str, list[str]]:
     return re.sub(r"\s+([.,;:])", r"\1", text).strip(), cited
 
 
+def chat_passages(evidence: list[Evidence], context: str, limit: int) -> list[Evidence]:
+    """At most *limit* passages: those of the case the user is looking at first, then by rank.
+
+    The viewed case is the one owning any evidence id (``e12``) named in *context*.
+    A run has up to 40 passages; sending all of them would crowd the model's context.
+    """
+    passages = [e for e in evidence if e.kind == "passage"]
+    named = set(_EVIDENCE_ID.findall(context))
+    focus_docs = {p.doc_id for p in passages if p.evidence_id in named}
+    return sorted(passages, key=lambda p: (p.doc_id not in focus_docs, p.rank or 0))[:limit]
+
+
 async def answer(req: ChatRequest, profile: UserProfile | None) -> AsyncIterator[dict[str, Any]]:
     """Yield {"event": "delta", "text"} … then {"event": "done", "answer", "evidence_ids"}."""
-    passages = [e for e in req.evidence if e.kind == "passage"]
+    limit = load_prompt("explore_policy")["chat"]["max_passages"]
+    passages = chat_passages(req.evidence, req.context, limit)
     ctx = prompt_context(req.question, profile, format_evidence(passages, len(passages)))
     system = load_prompt("explore_views")["chat"]["system"].format(
         **ctx, context=req.context or "the overview"
