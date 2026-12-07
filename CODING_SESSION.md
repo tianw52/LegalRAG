@@ -669,3 +669,20 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
 - **Checks:** server-side render of all 22 demos, plus Outcomes with a filter. Group
   totals equal the Sources outcome facet, and every segment's filter count equals its
   bar value under all four splits. Deployed (frontend only).
+- **Follow-up: Outcomes rebuilt to the canvas; bar overlap fixed.**
+  - The bar segments used the class `seg`, which collides with `Segmented`'s `.seg`
+    (`min-height: 40px`), so the bars stretched and overlapped. They're now
+    `stack-seg`, with no other rule on them.
+  - The layout now follows the "Outcome breakdown" canvas:
+    - header label "How the courts decided", H1 "Outcomes", totals per segment colour;
+    - a boxed mono "Outcome by" toggle;
+    - rows of 170 px label | 32 px bar with segment counts | n=, hairline rules under a
+      black top rule;
+    - a mono note and a colour legend;
+    - the side panel: "Selected" with a coloured dot and big title, the case list
+      (name, citation, court, year, ruling), "Filter all views to these N →", and an
+      "Ask about them" box. The largest segment is preselected.
+  - `StackedBar` now takes `scale` and draws segment widths as a share of the largest
+    row, with counts inside.
+  - Checked: render of all 22 demos. In demo 684 the row widths are proportional (11
+    cases = 100%) and the totals and selection are correct. Deployed (frontend only).

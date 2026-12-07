@@ -532,6 +532,12 @@ it; and `openEvidence` from other tabs still lands on the passage.
 ### Step 5: Outcomes tab (S)
 
 **Status (2026-12-07): done and deployed (frontend only).**
+- The layout follows the "Outcome breakdown" canvas:
+  - header "How the courts decided" / OUTCOMES, with totals per segment colour;
+  - a boxed "Outcome by" toggle;
+  - rows of label | 32 px bar with counts in the segments | n=, then the note and legend;
+  - a side panel with "Selected", the case list, "Filter all views to these N →" and an
+    "Ask about them" box. The largest segment is preselected.
 - "Outcome by" also offers **Outcome group** (the default), so the five groups are bars
   of their own; court level, jurisdiction and decade as planned.
 - Segments are who succeeded plus a light "Outcome unknown" segment; hovering it gives

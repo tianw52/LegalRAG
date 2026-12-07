@@ -30,7 +30,7 @@ export const OUTCOME_GROUPS = [
 
 // Who the result favours, relative to the side that brought the case.  The only outcome colours.
 export const SUCCEEDED = [
-  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)" },
+  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)", fg: "var(--white)" },
   { key: "answered", label: "Side that answered it", color: "var(--won-answered)" },
   { key: "partly", label: "Partly both", color: "var(--won-partly)" },
   { key: "unclear", label: "Unclear", color: "var(--won-unclear)" },
@@ -226,7 +226,7 @@ export function outcomeRows(cases, split, { province, provinceLabel } = {}) {
         const reasons = groupBy(of, (c) => c.outcome.unknown_reason || "error");
         title += ` (${[...reasons].map(([k, v]) => `${v.length} ${UNKNOWN_REASON[k] || k}`).join(", ")})`;
       }
-      return { key: s.key, label: s.label, color: s.color, value: of.length, title };
+      return { key: s.key, label: s.label, color: s.color, fg: s.fg, value: of.length, title };
     });
     return { value: r.value, label: r.label, n: inRow.length, segments };
   });

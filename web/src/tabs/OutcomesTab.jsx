@@ -1,23 +1,23 @@
-// Outcomes: how the courts decided the retrieved cases (design: "Outcome breakdown"
-// canvas, docs/case_views_implementation.md step 5).
+// Outcomes: how the courts decided the retrieved cases.  Layout follows the
+// "Outcome breakdown" canvas (docs/case_views_implementation.md step 5):
 //
-//   title band  totals per outcome group
-//   main        "Outcome by" (outcome group, court level, jurisdiction, decade): one bar
-//               per row, bar length = number of cases, segments = who succeeded
-//               (plus "Outcome unknown")
-//   side        the clicked segment's cases, "Show these in Sources", "Ask about them"
+//   head   "How the courts decided" / OUTCOMES, totals per segment (who succeeded,
+//          outcome unknown) with their colour
+//   main   "Outcome by" toggle (outcome group, court level, jurisdiction, decade);
+//          rows of label | bar | n=…, bar length = number of cases, segments show
+//          their counts; note; colour legend
+//   side   the selected segment: its cases (open in Sources), "Filter all views to
+//          these N", "Ask about them".  The largest segment is selected at first.
 //
 // Follows the shared filter (run.filter).  Statutes have no outcome and aren't counted;
 // a run without outcome data (old demo, cards index missing) says so instead.
 import { useState } from "react";
 import FilterBar from "../components/FilterBar.jsx";
 import Meta from "../components/Meta.jsx";
-import OutcomeChip from "../components/OutcomeChip.jsx";
 import StackedBar from "../components/charts/StackedBar.jsx";
-import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
+import { Pending, TabHead } from "../components/primitives.jsx";
 import {
-  OUTCOME_GROUPS, OUTCOME_SEGMENTS, facetLabel, filterCases, hasOutcomes, outcomeRows, outcomeSegment,
-  runCases, segmentFilter,
+  OUTCOME_SEGMENTS, facetLabel, filterCases, hasOutcomes, outcomeRows, outcomeSegment, runCases, segmentFilter,
 } from "../lib/cases.js";
 import { runPassages } from "../lib/stats.js";
 
@@ -27,24 +27,32 @@ const SPLITS = [
   { value: "jurisdiction", label: "Jurisdiction" },
   { value: "decade", label: "Decade" },
 ];
-const SEGMENT_LABEL = Object.fromEntries(OUTCOME_SEGMENTS.map((s) => [s.key, s.label]));
+const SEGMENT = Object.fromEntries(OUTCOME_SEGMENTS.map((s) => [s.key, s]));
+
+// The largest segment of the largest row: the canvas always shows a selection.
+function defaultPick(rows) {
+  let best = null;
+  for (const r of rows) {
+    for (const s of r.segments) if (!best || s.value > best.n) best = { row: r.value, segment: s.key, n: s.value };
+  }
+  return best && best.n > 0 ? { row: best.row, segment: best.segment } : null;
+}
 
 export default function OutcomesTab({
   run, province, provinceLabel, filter, setFilter, setTab, openEvidence, onLook, onAsk,
 }) {
   const [split, setSplit] = useState("outcome");
-  const [pick, setPick] = useState(null); // {row, segment}
-  const topic = run.plan?.topic || "Outcomes";
+  const [chosen, setChosen] = useState(null); // {row, segment}
   const all = runCases(run);
   const opts = { province, provinceLabel };
 
   if (!runPassages(run).length) {
-    return <><TabHead title={topic} /><section className="band"><Pending label="Retrieving sources…" /></section></>;
+    return <><TabHead title="Outcomes" /><section className="band"><Pending label="Retrieving sources…" /></section></>;
   }
   if (!hasOutcomes(all)) {
     return (
       <>
-        <TabHead title={topic} />
+        <TabHead title="Outcomes" />
         <section className="band">
           <p className="lead">No outcome data for this exploration.</p>
           <p className="muted">Outcomes come from the case cards, which this run didn't load (an older example, or the cards index is missing).</p>
@@ -58,50 +66,53 @@ export default function OutcomesTab({
   const statutes = cases.filter((c) => c.doc_type === "statute").length;
   const rows = outcomeRows(cases, split, opts);
   const scale = Math.max(1, ...rows.map((r) => r.n));
-  const totals = OUTCOME_GROUPS.map((g) => ({ ...g, n: counted.filter((c) => c.outcome.group === g.key).length }))
-    .filter((g) => g.n);
+  const totals = OUTCOME_SEGMENTS.map((s) => ({ ...s, n: counted.filter((c) => outcomeSegment(c) === s.key).length }))
+    .filter((t) => t.n);
 
-  const picked = pick && rows.find((r) => r.value === pick.row) ? pick : null;
-  const pickFilter = picked && segmentFilter(split, picked.row, picked.segment);
-  const pickCases = picked ? filterCases(counted, pickFilter, opts) : [];
-  const pickTitle = picked && facetLabel(split, picked.row, provinceLabel);
-  const pickSub = picked && `${SEGMENT_LABEL[picked.segment]}: ${pickCases.length} ${pickCases.length === 1 ? "case" : "cases"}`;
+  const valid = chosen && rows.some((r) => r.value === chosen.row && r.segments.some((s) => s.key === chosen.segment && s.value));
+  const pick = valid ? chosen : defaultPick(rows);
+  const pickFilter = pick && segmentFilter(split, pick.row, pick.segment);
+  const pickCases = pick ? filterCases(counted, pickFilter, opts) : [];
+  const pickTitle = pick && facetLabel(split, pick.row, provinceLabel);
+  const n = pickCases.length;
+  const pickSub = pick && `${SEGMENT[pick.segment].label}: ${n} ${n === 1 ? "case" : "cases"}`;
+  const question = `What do these ${n} cases have in common?`;
 
-  function choose(row, segment) {
-    const same = picked && picked.row === row && picked.segment === segment;
-    setPick(same ? null : { row, segment });
-  }
   function askAbout() {
-    const ids = pickCases.map((c) => c.evidence_ids[0]).slice(0, 12).join(", ");
-    onLook(`${pickTitle}, ${pickSub}`, ids);
+    onLook(`${pickTitle}, ${pickSub}`, pickCases.map((c) => c.evidence_ids[0]).slice(0, 12).join(", "));
     onAsk();
   }
 
   return (
     <>
-      <TabHead title={topic}>
-        <Meta className="lbl" items={[`${counted.length} cases with an outcome`, statutes > 0 && `${statutes} statutes not counted`]} />
-      </TabHead>
-      <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel} />
-      <section className="outcome-totals" aria-label="Cases per outcome group">
-        <span className="lbl">How the courts decided</span>
-        <ul>
-          {totals.map((g) => (
-            <li key={g.key}><span className="disp outcome-total-n">{g.n}</span><span className="small">{g.label}</span></li>
+      <section className="outcomes-head">
+        <div className="outcomes-head-title">
+          <span className="lbl">How the courts decided</span>
+          <h1 className="disp">Outcomes</h1>
+        </div>
+        <dl className="outcome-totals">
+          {totals.map((t) => (
+            <div key={t.key}>
+              <dt className="lbl"><i className="dot" style={{ background: t.color }} />{t.label}</dt>
+              <dd className="disp">{t.n}</dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       </section>
+      <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel} />
 
       <div className="outcomes">
         <section className="outcomes-main">
-          <div className="row wrap baseline outcomes-controls">
-            <span className="lbl">Outcome by</span>
-            <Segmented label="Outcome by" options={SPLITS} value={split} onChange={(v) => { setSplit(v); setPick(null); }} />
-          </div>
-          <div className="legend outcomes-legend" aria-label="Segment colours">
-            {OUTCOME_SEGMENTS.map((s) => (
-              <span key={s.key}><i className="dot" style={{ background: s.color }} />{s.label}</span>
-            ))}
+          <div className="outcomes-controls">
+            <h2 className="lbl">Outcome by</h2>
+            <span className="split-toggle" role="group" aria-label="Outcome by">
+              {SPLITS.map((s) => (
+                <button key={s.value} type="button" className={split === s.value ? "on" : ""} aria-pressed={split === s.value}
+                  onClick={() => { setSplit(s.value); setChosen(null); }}>
+                  {s.label}
+                </button>
+              ))}
+            </span>
           </div>
           {rows.length === 0 ? (
             <p className="muted">No case with an outcome matches the filters.</p>
@@ -110,45 +121,53 @@ export default function OutcomesTab({
               {rows.map((r) => (
                 <li key={r.value} className="outcome-row">
                   <span className="outcome-row-label">{r.label}</span>
-                  <StackedBar segments={r.segments} scale={scale} label={r.label} height={18}
-                    selected={picked?.row === r.value ? picked.segment : null}
-                    onSegment={(seg) => choose(r.value, seg)} />
+                  <StackedBar segments={r.segments} scale={scale} label={r.label}
+                    selected={pick?.row === r.value ? pick.segment : null}
+                    onSegment={(seg) => setChosen({ row: r.value, segment: seg })} />
+                  <span className="mono outcome-row-n">n={r.n}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="small muted">
-            Bar length is the number of cases, not a percentage, so small groups look small. These are the
-            retrieved cases, not a sample of how courts usually decide. Who succeeded is relative to the side
-            that brought the case.
-          </p>
+          <div className="mono outcomes-note">
+            <span>Bar length = number of cases (not %), so small groups look small.</span>
+            <span>Who succeeded is relative to the side that brought the case.</span>
+            {statutes > 0 && <span>{statutes} {statutes === 1 ? "statute" : "statutes"} not counted (no outcome).</span>}
+          </div>
+          <div className="mono outcomes-legend" aria-label="Colours">
+            {OUTCOME_SEGMENTS.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
+          </div>
         </section>
 
         <aside className="outcomes-side" aria-live="polite">
-          {!picked ? (
-            <p className="muted">Click a bar segment to see its cases.</p>
+          <span className="lbl">Selected</span>
+          {!pick ? (
+            <p className="muted">No cases to show.</p>
           ) : (
             <>
-              <span className="lbl">Selected</span>
-              <h2 className="reader-title">{pickTitle}</h2>
-              <p className="small muted">{pickSub}</p>
-              <ul className="rows outcome-picks">
+              <div className="outcomes-side-title">
+                <i style={{ background: SEGMENT[pick.segment].color }} />
+                <span className="disp">{pickTitle}</span>
+              </div>
+              <span className="mono small muted">{pickSub}</span>
+              <ul className="outcome-picks">
                 {pickCases.map((c) => (
                   <li key={c.doc_id}>
-                    <button type="button" className="rowlink outcome-pick" onClick={() => openEvidence(c.evidence_ids[0])}>
-                      <span className="case-title"><span className="clip">{c.case_name || c.citation}</span></span>
-                      <Meta mono className="small muted" items={[c.citation, c.court_abbrev || c.court, c.year]} />
-                      <OutcomeChip outcome={c.outcome} compact />
+                    <button type="button" className="outcome-pick" onClick={() => openEvidence(c.evidence_ids[0])}>
+                      <span className="outcome-pick-name">{c.case_name || c.citation}</span>
+                      <Meta mono className="small muted" items={[c.citation, c.court_abbrev || c.court, c.year, c.outcome?.ruling]} />
                     </button>
                   </li>
                 ))}
               </ul>
-              <div className="row wrap">
-                <button type="button" className="btn primary small" onClick={() => { setFilter({ ...filter, ...pickFilter }); setTab("sources"); }}>
-                  Show these in Sources →
-                </button>
-                <button type="button" className="btn ghost small" onClick={askAbout}>Ask about them</button>
-              </div>
+              <button type="button" className="link mono small" style={{ alignSelf: "flex-start" }}
+                onClick={() => { setFilter({ ...filter, ...pickFilter }); setTab("sources"); }}>
+                Filter all views to these {n} →
+              </button>
+              <button type="button" className="outcomes-ask" onClick={askAbout}>
+                <span className="lbl">Ask about them</span>
+                <span className="small">“{question}”</span>
+              </button>
             </>
           )}
         </aside>
