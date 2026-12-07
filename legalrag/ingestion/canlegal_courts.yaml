@@ -108,3 +108,28 @@ citation_rules:
   - ['\bR\.?S\.?Y\.? |\bS\.?Y\.? \d{4}', "YT"]
   - ['\bR\.?S\.?N\.?W\.?T\.? |\bS\.?N\.?W\.?T\.? \d{4}', "NT"]
   - ['\bS\.?Nu\.? \d{4}', "NU"]
+
+# Court level per `original_source` code: used by case cards
+# (legalrag/ingestion/case_cards.py, scripts/build_case_cards.py), not by ingestion.
+#   apex      Supreme Court of Canada
+#   appeal    courts of appeal (incl. FCA, PEI / NL appeal divisions)
+#   superior  superior trial courts, incl. the Federal Court and Tax Court
+#   provincial provincial / territorial courts and small claims
+#   tribunal  administrative tribunals and commissions
+#   other     courts martial
+# Codes not listed here (UNKNOWN rows) fall back to `court_level_rules`, then "unknown".
+court_levels:
+  apex:       [SCC]
+  appeal:     [FCA, BCCA, ABCA, SKCA, MBCA, ONCA, ONSCDC, QCCA, NBCA, NSCA, PECA, PESCAD, NLCA, YKCA, NWTCA]
+  superior:   [FC, FCT, TCC, BCSC, ABQB, ABKB, SKQB, SKKB, MBQB, ONSC, QCCS, NBQB, NBKB, NSSC, PESCTD, NLSC, NLSCTD, NLTD, YKSC, NWTSC]
+  provincial: [BCPC, ABPC, ABCJ, SKPC, ONCJ, ONSCSM, QCCQ, NSPC, NSSM, NLPC, YKTC, NWTTC]
+  tribunal:   [CHRT, SST, BCHRT, BCCRT, AHRC, ALRB, HRTO]
+  other:      [CM]
+
+# For rows without a usable code: first regex matching "<citation> <name>" wins.
+court_level_rules:
+  - ['\bSCC\b|\(S\.C\.C\.\)|\bS\.C\.R\.|\bS\.C\.J\.', "apex"]
+  - ['\b(FCA|[A-Z]{2}CA)\b|\(F\.C\.A\.\)|\bC\.A\.\)|Court of Appeal', "appeal"]
+  - ['\b(FC|TCC|[A-Z]{2}SC|ONSC|[A-Z]{2}(Q|K)B)\b|\(F\.C\.(T\.D\.)?\)|\(T\.C\.C\.\)|Superior Court|Queen.s Bench|King.s Bench', "superior"]
+  - ['\b[A-Z]{2}PC\b|\bONCJ\b|Provincial Court', "provincial"]
+  - ['Tribunal|Board|Commission|\bHRT\b|\bCRT\b', "tribunal"]

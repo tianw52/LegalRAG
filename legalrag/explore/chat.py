@@ -19,8 +19,9 @@ from pydantic import BaseModel, Field
 from legalrag.core.config import settings
 from legalrag.explore.profile import UserProfile
 from legalrag.explore.schemas import Evidence
-from legalrag.explore.views import _THINKING_OFF, format_evidence, prompt_context
+from legalrag.explore.views import format_evidence, prompt_context
 from legalrag.prompts.loader import load_prompt
+from legalrag.utils.llm_agent import THINKING_OFF
 from legalrag.utils.llm_client import get_async_client
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ async def answer(req: ChatRequest, profile: UserProfile | None) -> AsyncIterator
 
     llm_cfg = load_prompt("explore_policy")["llm"]
     client = get_async_client().with_options(timeout=llm_cfg["timeout"], max_retries=llm_cfg["http_retries"])
-    extra = _THINKING_OFF[settings.llm.thinking_off]
+    extra = THINKING_OFF[settings.llm.thinking_off]
     model = settings.explore.llm_model or settings.llm.model
     t0 = time.perf_counter()
     stream = await client.chat.completions.create(
