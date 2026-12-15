@@ -8,16 +8,20 @@ import { runCounts } from "../lib/stats.js";
 import { TAB_LABEL, TABS } from "../lib/tabs.js";
 import OverviewTab from "../tabs/OverviewTab.jsx";
 import RelationsTab from "../tabs/RelationsTab.jsx";
+import OutcomesTab from "../tabs/OutcomesTab.jsx";
 import SourcesTab from "../tabs/SourcesTab.jsx";
 import TimelineTab from "../tabs/TimelineTab.jsx";
 import WhatIfTab from "../tabs/WhatIfTab.jsx";
+import WhatIfTableTab from "../tabs/WhatIfTableTab.jsx";
 
-// Ask-panel suggestions per tab; `sel` = what is selected there (if anything)
+// Ask-panel suggestions per tab; `sel` = what is selected there, {item, detail?} or undefined
 const SUGGESTIONS = {
   overview: () => ["Explain the summary simply", "What is still unclear?"],
   whatif: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
-  sources: (sel) => ["Summarise this document", sel ? `Explain passage ${sel.split(" · ").pop()}` : "Which source is most relevant?"],
-  timeline: (sel) => ["How has the law changed over time?", sel ? `Summarise the ${sel.split(" · ")[0]} decision` : "Which decision is most recent?"],
+  whatiftable: (sel) => SUGGESTIONS.whatif(sel),
+  outcomes: (sel) => (sel ? ["What do these cases have in common?", "Why did the courts decide this way?"] : ["How did the courts usually decide?", "Which outcomes favour the person who brought the case?"]),
+  sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
+  timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
   relations: () => ["Explain this in plain words", "Walk me through it step by step"],
   chat: () => ["Explain this graph simply", "Compare the top 3 cases"],
 };
@@ -28,7 +32,7 @@ const SUGGESTIONS = {
 export default function Exploration({ run, profile, options, userProvince, renderHeader, onExplore, updateRun }) {
   const [tab, setTab] = useState("overview");
   const [focusId, setFocusId] = useState(null); // evidence id shown in the Sources reader
-  const [selections, setSelections] = useState({}); // tab → label of the selected item
+  const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
   const [showTrace, setShowTrace] = useState(false);
   // chat panel open by default on wide screens; on phones it would cover the page, so it starts closed
   const [chatOpen, setChatOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 960);
@@ -59,11 +63,15 @@ export default function Exploration({ run, profile, options, userProvince, rende
     setFocusId(id);
     openTab("sources");
   }
-  const onLook = (label) => setSelections((s) => (s[tab] === label ? s : { ...s, [tab]: label }));
+  // A tab reports what the user is looking at: item = its name, detail = e.g. a passage id or year.
+  const onLook = (item, detail = null) =>
+    setSelections((s) => (s[tab]?.item === item && s[tab]?.detail === detail ? s : { ...s, [tab]: { item, detail } }));
 
   const focus = evidenceById[focusId] || run.evidence.find((e) => e.kind === "passage");
-  const sel = tab === "sources" && focus ? `${focus.case_name || focus.citation} · ${focus.evidence_id}` : selections[tab];
-  const context = `${TAB_LABEL[tab]} · ${sel || (tab === "overview" ? "your question" : "the whole tab")}`;
+  const sel = tab === "sources" && focus ? { item: focus.case_name || focus.citation, detail: focus.evidence_id } : selections[tab];
+  // Shown in the Ask panel and sent to the server (chat.py finds evidence ids like "e2" in it).
+  const looking = sel ? `${sel.item}${sel.detail ? ` (${sel.detail})` : ""}` : tab === "overview" ? "your question" : "the whole tab";
+  const context = `${TAB_LABEL[tab]}: ${looking}`.slice(0, 300); // ChatRequest.context max length
   const asked = run.chat.threads.reduce((n, t) => n + t.msgs.filter((m) => m.role === "user").length, 0);
 
   const tabs = (
@@ -102,6 +110,11 @@ export default function Exploration({ run, profile, options, userProvince, rende
     onTrace: run.traceId ? () => setShowTrace(true) : null,
     setAnswer: (factId, value) => updateRun((r) => ({ ...r, answers: { ...r.answers, [factId]: value } })),
     canWiden: !!userProvince,
+    // Case filters and colours shared by Sources, Outcomes and Timeline (lib/cases.js)
+    filter: run.filter || {},
+    setFilter: (f) => updateRun((r) => ({ ...r, filter: Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) })),
+    colorBy: run.colorBy || "jurisdiction",
+    setColorBy: (c) => updateRun((r) => ({ ...r, colorBy: c })),
   };
 
   return (
@@ -124,7 +137,9 @@ export default function Exploration({ run, profile, options, userProvince, rende
           <main>
             {tab === "overview" && <OverviewTab {...shared} onAsk={() => setChatOpen(true)} />}
             {tab === "whatif" && <WhatIfTab {...shared} />}
+            {tab === "whatiftable" && <WhatIfTableTab {...shared} />}
             {tab === "sources" && <SourcesTab {...shared} focusId={focus?.evidence_id} setFocusId={setFocusId} />}
+            {tab === "outcomes" && <OutcomesTab {...shared} onAsk={() => setChatOpen(true)} />}
             {tab === "timeline" && <TimelineTab {...shared} />}
             {tab === "relations" && <RelationsTab {...shared} />}
             {tab === "chat" && <ChatViewsTab {...shared} focusView={chatView} setFocusView={setChatView} />}

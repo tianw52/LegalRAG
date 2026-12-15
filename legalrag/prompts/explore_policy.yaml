@@ -91,9 +91,27 @@ retrieval:
   # hybrid = kNN + BM25 fused with RRF (OpenSearch search pipeline)
   mode: semantic
   use_formulator: true        # LLM query rewrite before retrieval (adds one LLM call)
-  top_k: 60                   # candidates fetched, then reranked
-  evidence_k: 20              # kept after reranking → shown as evidence
-  llm_evidence_k: 15          # of those, how many are given to view-generation prompts
+  top_k: 60                   # chunks fetched, then all reranked (all 60 scores set the bands)
+  rerank_keep: 40             # best chunks kept after the cross-encoder, before dedup
+
+# ── Cases (legalrag/explore/cases.py; docs/case_views_implementation.md §1–§2) ─
+cases:
+  passages_per_case: 3        # dedup: at most this many of the kept chunks per case → evidence e1..eN
+  cards_index: canlegal-cases # case cards (scripts/build_case_cards.py); missing → no card data
+
+# ── Case judge: LLM rerank (legalrag/explore/judge.py; plan §1, §3) ───────────
+case_judge:
+  candidates: 40              # top cases (by best passage score) judged, one parallel call each; 40 covers every case
+  keep_min: 10                # the views use 10–20 cases: every case not judged not_relevant, at most keep_max,
+  keep_max: 20                #   topped up to keep_min with the next cases in judge order
+  timeout_s: 30               # whole step; on timeout → cross-encoder order
+  max_tokens: 120             # short JSON: reason + label
+  model: null                 # served model name; null = the main LLM
+
+# ── Generator: what the LLM views see ─────────────────────────────────────────
+generator:
+  max_passages: 20            # round-robin over the kept cases: every case's best passage, then seconds, …
+                              # 30 overflowed the 4B's 16k context on retries (2026-12-07 run); 20 ≈ 4.5k tokens
 
 # ── Reranker ─────────────────────────────────────────────────────────────────
 # Model: EXPLORE_RERANKER_MODEL (default Qwen/Qwen3-Reranker-0.6B; 4B/8B on the lab GPU).
@@ -156,6 +174,7 @@ chat:
   # tools = model chains actions by tool calling (vLLM needs --enable-auto-tool-choice);
   # router = one action per message chosen as JSON (works on any server).
   mode: tools
+  max_passages: 20          # passages in the prompt: the viewed case's first, then by rank
   llm_timeout_s: 90         # per LLM read in chat; a stuck server → error event + Try again
   graph_timeout_s: 150      # make_graph build limit (normal: 40-70 s)
   max_output_tokens: 1500    # chat answers only (a runaway list once reached 12,000 characters)
@@ -173,4 +192,3 @@ chat:
   open_case_chars: 5000      # text read around a passage by open_case
   # Optional per-case fields (outcome, court_level, area_of_law) for stats charts:
   # JSONL keyed by doc_id.  Missing file → only index metadata can be counted.
-  case_cards_path: data/case_cards.jsonl

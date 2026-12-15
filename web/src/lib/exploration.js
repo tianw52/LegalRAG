@@ -19,6 +19,8 @@ export const EMPTY_RUN = {
   answers: {},     // fact id → "yes" | "no" | "unsure" (Overview "narrow it down" ↔ What-if toggles)
   chat: { threads: [], cur: null }, // Ask panel: [{id, title, msgs: [{role, text, ...}], summary, summaryCovers}]
   chatFacts: [],   // facts the user gave the chat: [{id, question, answer}] (sent with every chat message)
+  filter: {},      // case filters shared by Sources, Outcomes, Timeline (lib/cases.js): facet → value
+  colorBy: "jurisdiction", // case colours: "jurisdiction" | "outcome"
 };
 
 export function newRun(question, scope, province) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import Meta from "./Meta.jsx";
 
 // "Under the hood" drawer: renders GET /api/traces/{id} (legalrag/explore/trace.py).
 // Polls while the run is still in progress.
@@ -39,8 +40,8 @@ export default function TracePanel({ traceId, live, onClose }) {
       <aside className="drawer wide" onClick={(e) => e.stopPropagation()}>
         <header className="drawer-head">
           <div>
-            <div className="lbl">Under the hood · trace {traceId}{trace?.llm_model ? ` · ${trace.llm_model}` : ""}</div>
-            <h2>{trace ? `${trace.status} · ${trace.total_s ?? "…"} s` : "Loading…"}</h2>
+            <Meta className="lbl" items={["Under the hood", `Trace ${traceId}`, trace?.llm_model]} />
+            <h2>{trace ? <Meta items={[trace.status, `${trace.total_s ?? "…"} s`]} /> : "Loading…"}</h2>
             {trace?.file && <p className="muted small">Saved to {trace.file}</p>}
           </div>
           <button className="btn ghost" onClick={onClose} aria-label="Close">
@@ -161,10 +162,14 @@ function LlmSection({ calls }) {
       {calls.map((c, i) => (
         <details key={i} className="llm-call">
           <summary>
-            <strong>{c.label}</strong> · {c.model} · {c.duration_s.toFixed(1)} s
-            {c.usage && ` · ${c.usage.input_tokens} in / ${c.usage.output_tokens} out tokens`}
-            {c.validation_retries?.length > 0 && ` · ${c.validation_retries.length} retries`}
-            {c.error && <span className="error-inline"> · {c.error}</span>}
+            <Meta items={[
+              <strong key="l">{c.label}</strong>,
+              c.model,
+              `${c.duration_s.toFixed(1)} s`,
+              c.usage && `${c.usage.input_tokens} in / ${c.usage.output_tokens} out tokens`,
+              c.validation_retries?.length > 0 && `${c.validation_retries.length} retries`,
+              c.error && <span key="e" className="error-inline">{c.error}</span>,
+            ]} />
           </summary>
           <Block title="System prompt" text={c.system_prompt} />
           <Block title="User prompt" text={c.user_prompt} />

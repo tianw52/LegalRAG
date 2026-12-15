@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SourceLinks, TabHead } from "../components/primitives.jsx";
 import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
 import { runDocuments, yearSpan } from "../lib/stats.js";
+import Meta from "../components/Meta.jsx";
 
 // Decisions on a year axis, one lane per jurisdiction group; dot size = passages.
 export default function TimelineTab({ run, province, provinceLabel, openEvidence, onLook }) {
@@ -46,12 +47,12 @@ export default function TimelineTab({ run, province, provinceLabel, openEvidence
                       key={d.doc_id}
                       type="button"
                       className="tl-dot"
-                      title={`${d.year} · ${d.case_name || d.citation}`}
-                      aria-label={`${d.year} · ${d.case_name || d.citation}`}
+                      title={`${d.year}: ${d.case_name || d.citation}`}
+                      aria-label={`${d.year}: ${d.case_name || d.citation}`}
                       aria-pressed={on}
                       onClick={() => {
                         setSel(on ? null : d.doc_id);
-                        if (!on) onLook(`${d.year} · ${d.case_name || d.citation}`);
+                        if (!on) onLook(d.case_name || d.citation, d.year);
                       }}
                       style={{
                         left: `${x(d.year)}%`,
@@ -81,7 +82,7 @@ export default function TimelineTab({ run, province, provinceLabel, openEvidence
           <span className="disp h-xl" style={{ color: GROUP_COLOR[jurisdictionGroup(selDoc.jurisdiction, province)] }}>{selDoc.year}</span>
           <div className="grow">
             <div className="h-doc">{selDoc.case_name || selDoc.citation}</div>
-            <div className="mono small muted">{[selDoc.citation, selDoc.court].filter(Boolean).join(" · ")}</div>
+            <Meta mono className="small muted" items={[selDoc.citation, selDoc.court]} />
           </div>
           <SourceLinks ids={selDoc.evidence_ids} onOpen={openEvidence} />
           <button type="button" className="btn primary small" onClick={() => openEvidence(selDoc.evidence_ids[0])}>Read passages</button>

@@ -20,7 +20,7 @@ function casesText(spec) {
 
 function sourceNote(spec) {
   return spec.from_cards
-    ? "Counted by code from case cards (labels read from each decision by a language model)."
+    ? "Counted by code from the case cards (outcomes were read from each decision by a language model)."
     : "Counted by code from the sources' metadata.";
 }
 

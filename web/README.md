@@ -29,7 +29,8 @@ src/
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
     WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
-    SourcesTab.jsx       jurisdiction/type filters · documents · full-text reader with highlights
+    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header), CaseReader
+    OutcomesTab.jsx      how the courts decided: bars per outcome group / court level / jurisdiction / decade, segments = who succeeded; click a segment → its cases, filter Sources, ask
     TimelineTab.jsx      lanes per jurisdiction group on a year axis
     RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
   components/            reusable UI
@@ -38,9 +39,16 @@ src/
     ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers
     ProvinceTiles.jsx    tile map of Canada (onboarding picker)
     primitives.jsx       Dot, JurisdictionLegend, SplitBar, Switch, Segmented, SourceLinks, Pending, TabHead, Skeleton
-    HighlightedText.jsx  document text with passages marked by char offsets; minimap marks
+    HighlightedText.jsx  document text with passages marked by char offsets (shaded by band) + decision quote; minimap marks
     DemoViz.jsx          wrapper around the Demo renderers (window.VizRenderers)
     TracePanel.jsx       "Under the hood" drawer (GET /api/traces/{id})
+    CaseReader.jsx       Sources' right column: outcome, case card, full text shaded by band, jump to the decision
+    Meta.jsx             metadata row (court, year, citation, …) spaced by CSS gap; no dot dividers
+    OutcomeChip.jsx      a case's outcome: the court's words, coloured by who succeeded
+    FilterBar.jsx        active case filters as removable chips + "Colour by" switch
+    FacetList.jsx        one facet as clickable count bars (select / clear)
+    charts/StackedBar.jsx     bar split into segments by count, n shown, clickable segments
+    charts/RelevanceStrip.jsx one tick per case (height = relevance), band lines, weak faded
   lib/                   framework-free logic
     useExplorations.js   hook: runs, active run, explore() streaming, openDemo(), updateRun()
     exploration.js       run state + applyEvent() reducer (with arrival times) + demoRun() replay
@@ -48,6 +56,7 @@ src/
     facts.js             fact statuses + answers ↔ What-if toggles
     tabs.js              tab ids and labels
     stats.js             derived numbers (documents, group counts, year span, tab counts)
+    cases.js             cases of a run + facets, filters, counts, colours, outcome labels (cases.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout
     selection.js         selection model for diagram items
     storage.js           localStorage wrappers that never throw
@@ -55,6 +64,8 @@ src/
 scripts/
   smoke.mjs              headless-Chrome end-to-end test (quick by default; FULL=1 waits for LLM views)
 ```
+
+Unit tests for the framework-free logic: `npm test` (Node's built-in runner, `src/lib/*.test.js`).
 
 ## Conventions
 
@@ -68,10 +79,18 @@ scripts/
 - **Adding an ad-hoc view kind:** no frontend change if it uses an existing Demo renderer.
   Add it to `catalog:` in `legalrag/prompts/explore_views.yaml` and to `ADHOC_OUTPUTS` in
   `legalrag/explore/schemas.py`.
-- **Per-run UI state lives on the run** (`run.answers`, `run.chat`), changed through
-  `updateRun(fn)`, so it survives tab switches and reopening an exploration.
+- **Per-run UI state lives on the run** (`run.answers`, `run.chat`, `run.filter`,
+  `run.colorBy`), changed through `updateRun(fn)`, so it survives tab switches and
+  reopening an exploration. Runs saved before a field existed lack it: read it as
+  `run.filter || {}`.
 - **The Ask panel follows what you look at.** Tabs report their selection with
-  `onLook(label)`; `Exploration.jsx` turns it into the "Looking at" context sent with
-  each question.
+  `onLook(item, detail?)` (e.g. a case name and its passage id or year);
+  `Exploration.jsx` turns it into the "Looking at" context ("Sources: R v Smith (e2)")
+  sent with each question.
+- **No dot dividers.** Never separate items with a middle dot or any other dot glyph. Use
+  `<Meta items={[…]} />` (spacing), a label, or a comma in prose.
+- **Case data comes through `lib/cases.js`.** `runCases(run)` fills defaults, so old demos
+  and a missing cards index never break a tab. Outcome parts are hidden when no case has
+  an outcome.
 - **Profile options and prompts are not in the frontend.** They come from
   `legalrag/prompts/explore_policy.yaml` through the API.

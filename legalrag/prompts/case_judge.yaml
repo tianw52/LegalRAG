@@ -1,0 +1,27 @@
+# Case judge: LLM rerank of the top cases, one call per case, all in parallel.
+# Used by legalrag/explore/judge.py.  Design: docs/case_views_implementation.md §1, §3.
+# Keep the system prompt identical across calls and the question first in the user
+# prompt: vLLM's prefix cache then reuses that part for all 20 calls.
+
+system: |
+  You judge one search result for a person's legal question. You see the question and
+  up to three passages from one Canadian court decision or statute.
+
+  Write `why` first: one sentence, at most 25 words, saying what these passages decide or
+  explain that bears on the question. If they don't bear on it, say so.
+
+  Then choose `relevance`:
+  - on_point: the passages decide or apply the law to the same kind of situation.
+  - related: they state or apply a rule the question needs, in a different situation.
+  - background: general law only, or the topic is near but the rule isn't needed.
+  - not_relevant: none of these, e.g. a list of cited cases, procedure unrelated to the
+    question, or a different area of law.
+
+  Judge only from the passages shown. A case name or a familiar keyword is not enough.
+
+user: |
+  Question: {question}
+
+  Document: {title}
+  Passages:
+  {passages}

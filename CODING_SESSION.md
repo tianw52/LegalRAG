@@ -273,6 +273,420 @@ There is no plain-text answer step. Full guide and open decisions: `docs/explore
 - The 22 demo bundles were backfilled to `Qwen/Qwen3-30B-A3B-GPTQ-Int4` (all built on the lab
   2026-10-19 00:34–01:14 UTC). Test: `tests/explore/test_served_model.py`.
 
+## 2026-11-16 — Fact Breakdown rename + What-if Table tab (format A/B)
+
+- **"What-if" tab renamed to "Fact Breakdown"** (label only; tab id stays `whatif`). Overview link, preview card and progress stage label updated to match.
+- **New "What-if Table" tab** (`web/src/tabs/WhatIfTableTab.jsx`, id `whatiftable`). It ports the Demo's comparison scorecard (`Demo/js/viz-renderers.js` `ComparisonRenderer`): facts in rows, then a "In your question" badge (✓ You said / ~ We assumed / ? Not mentioned), a clickable "Holds?" badge (✓ True / ✗ What if not) and an Effect column (`if_changed` when flipped, otherwise `why_it_matters`). Styles are `.wt-*` in `theme.css`; it stacks into cards under 720px.
+- Both tabs read `fact_toggle` and write `run.answers`, so flips stay in sync between the two formats for a side-by-side comparison. Both unlock when the facts stage settles (`progress.js`, `ProgressPanel.jsx`). `scripts/smoke.mjs` now takes screenshots of both tabs.
+- **New `docs/Arbutus.md`:** documents the Arbutus VM deployment (Caddy → `/srv/legalrag-web` + uvicorn; vLLM Qwen3-4B-AWQ; OpenSearch; systemd units, paths, ports), how to start and check the services, and how to push each kind of change.
+
+## 2026-11-23 — Visualization components plan (no code changes)
+
+- **New `docs/visualization_plan.md`:** ranked plan for case-visibility views (case table hub,
+  circumstance × case matrix, outcome bars, relevance reader, time brush, compare, shared
+  authorities, court hierarchy, authority network, …) built on one shared case table and
+  `run.filter`. Foundations: case-level retrieval to ≤100 cases (`max_cases`), precomputed
+  per-document case cards (outcome, court level, cited cases), per-query factor tags from the
+  Fact Breakdown facts.
+- **Measured on `canlegal-qwen3`:** 1,117 documents; demo runs show 5–15 documents (20 passages);
+  922 docs contain neutral citations but only 652 citation links connect two corpus documents,
+  so "shared authorities" beats an internal citation graph.
+
+## 2026-11-30 — Deterministic case cards + `canlegal-cases-v1` snapshot
+
+- **New `legalrag/ingestion/case_cards.py` + `scripts/build_case_cards.py`** (F2 of
+  `docs/visualization_plan.md`, deterministic part). One card per document, keyed by the chunk
+  index's `doc_id` (built through `CanLegalRAGBenchLoader._to_document`, so ids/courts match):
+  court level, word count, numbered paragraphs, parties from "A v. B" with a coarse type,
+  labelled header fields (decision date, docket, registry, judge line, counsel), self-represented
+  flag, evidence-term counts, cited cases (+ `cited_in_corpus` / `cited_by`), named statutes
+  with mention counts, regex `disposition_hint`. Text-derived fields carry quote + char offset.
+  The dataset's benchmark labels (`is_ground_truth`, `ground_truth_query_ids`) are not copied.
+- **`canlegal_courts.yaml`** gains `court_levels` (code → apex / appeal / superior / provincial /
+  tribunal / other) and `court_level_rules` for UNKNOWN-code rows. The loader ignores both.
+- **Outputs:** `data/app/case_cards.jsonl` (1.7 MB, gitignored), index `canlegal-cases`
+  (1,117 docs), snapshot `canlegal/canlegal-cases-v1` (restore tested under a temporary name).
+  Restore / rebuild: `docs/lab_ingestion.md` Step 5. Runtime ~10 s. The API does not read it yet.
+- **Coverage (1,065 cases):** court level 90% · parties 95% · header found 61% (decision date
+  49%, registry 16%, judge line 33%; the `annotator` source has headers stripped) · statutes 90%
+  (976 distinct names, 271 in ≥2 cases; chart only those) · cited cases 78% · disposition hint
+  37% (a hint for the LLM outcome pass, not an outcome).
+- **Tests:** `tests/ingestion/test_case_cards.py` (13, from real BCSC / SKKB / QCCS headers).
+- **OpenSearch incident on the Arbutus VM, 2026-11-23 19:15 → 2026-11-30 (fixed by
+  `sudo systemctl restart opensearch`).** Every `canlegal-qwen3` search that returned the
+  `embedding` field failed with 503: `already_closed_exception` on
+  `_n_Lucene99HnswVectorsFormat_0.vec`. The index uses `knn.derived_source`, so returning
+  `embedding` re-reads that file. `OpenSearchClient.knn_search` / `bm25_search` /
+  `hybrid_search` don't exclude `embedding`, so every exploration would have failed. **No
+  users were affected:** the Caddy log shows no `/api/explore` requests between
+  2026-11-16 and the fix. Likely trigger: a full-index scroll (all 62,942 chunks, never
+  cleared) run from a Claude session just before the first failure; suspected OpenSearch 3.4
+  bug with derived source + scroll, not confirmed. Don't run full-index scans on the VM; read
+  `documents.json` instead. Verified after the restart: health green, counts 62,942 / 1,117,
+  `_source` + kNN searches OK, a live `/api/explore` ran through retrieval and rerank.
+  Follow-up: exclude `embedding` in those three queries (the app never reads it; ~1 MB less
+  per search, and immune to this failure).
+
+## 2026-12-07 — Case views plan (design only, no code changes)
+
+Plan: `docs/case_views_implementation.md`. It brings the canvas into the app: the
+Overview redesign, a Sources tab upgrade (the tab keeps its name), an Outcomes tab and a
+new Case Map tab. The circumstance × case matrix is out of scope.
+
+- **Pipeline, following the team diagram:**
+  - retrieve 60 chunks;
+  - the cross-encoder keeps 40;
+  - dedup keeps ≤3 chunks per case;
+  - the LLM "case judge" takes the top 20 cases on their chunks and keeps 10;
+  - the generator gets ≤20 passages from those 10 cases.
+
+  Measured on 13 server traces: the top 40 chunks span 10–29 cases.
+- **Relevance:** a case's score is its best passage's rerank score (MaxP), not the sum.
+  Bands are per question: strong ≥ mean + std of the 60 scores, related ≥ mean.
+  Measured: 3–10 strong cases per question.
+- **GPU probes (Arbutus 4B):**
+  - The judge, one call per case in parallel with a compact JSON schema, took 2.4 s for
+    11 cases at 34–60 output tokens each.
+  - It was lenient (7 of 11 "on point") and invented one reason, so reasons must cite a
+    checked passage.
+  - Asked to tag issues, the 4B tagged all-or-nothing. The cross-encoder scoring "passage
+    addresses issue X" separated them well (demo 684, run on CPU), so the Case Map's
+    issue→case edges use the reranker.
+  - Probe scripts are in the session scratchpad, not the repo.
+- **Outcomes:** a two-level scheme, with groups (responsibility decided, earlier decision
+  reviewed, sent back, penalty or remedy set, procedural ruling) plus `succeeded` relative
+  to the side that brought the case, the court's `ruling` text and a verified quote.
+- Reviewed Ali's `visualization` branch (ea7d5b3, phrase-matched categories). Its Compare
+  view is reused; the hard-coded phrase list is replaced.
+- **Update (same day):**
+  - The Case Map and per-case labelling are on hold; the findings are kept in §4 of the
+    plan.
+  - Bands: a floor waits on an offline study of what low scores mean (§2a). The server
+    traces show the gibberish question "mkhljk." scoring 0.93, because the rewrite leaked
+    the prompt's example citation "2010 BCCA 220". Real coverage gaps (car accident,
+    missed exam) scored 0.55–0.89. The fix for the leak is in step 2.
+  - "Unknown" outcome is defined as "extraction tried and failed", with an
+    `unknown_reason`.
+
+## 2026-12-07 — Plan steps 0–1 (case outcomes) + lab runbook
+
+- **Step 0:** `legalrag/utils/llm_agent.py` (`build_agent`, `THINKING_OFF`, moved out of
+  `explore/views.py`; it gains `model=` and `max_tokens=` overrides). `views.py` and
+  `chat.py` import from it. No behaviour change: the explore tests pass.
+- **Step 1, code only.** The full run is on the lab.
+  - `legalrag/ingestion/case_outcomes.py`:
+    - the `CaseOutcome` schema (quote, ruling, group, succeeded);
+    - an excerpt of the first 1,500 and last 4,000 characters;
+    - `verify_quote`, which ignores case, quote style and whitespace and maps back to the
+      source offset;
+    - an unchecked or missing result becomes group `unknown` with `unknown_reason`.
+  - Prompt: `legalrag/prompts/case_outcomes.yaml`.
+  - `scripts/build_case_outcomes.py` is resumable: it appends results, skips finished
+    cases, retries errors, and has `--review N`.
+  - `build_case_cards.py` merges `outcome` into the cards (`CARD_VERSION` 2, new
+    `outcome.*` mapping). Statutes and cases not run get no `outcome` field.
+  - Tests: `tests/ingestion/test_case_outcomes.py`, 8 tests.
+- **Arbutus 4B trial on 8 Federal Court cases** (scratchpad output; `data/app/` is
+  untouched): 6 s, all 8 quotes verified. On the first prompt only 2 of 8 groups were
+  right: judicial reviews were filed as `responsibility_decided`, and "referred back"
+  wasn't `sent_back`. Explicit ordered rules in the prompt raised it to 5 of 8. The lab
+  30B must pass the 30-case hand check.
+- **Experiment tooling:**
+  - `scripts/eval_retrieval.py`: raw question, kNN top 60, optional app reranker, MaxP
+    document ranking; reports recall@5/10/20, hit@10, MRR and the document count. Smoke
+    test: 3 questions in 7 s on CPU.
+  - `ingest_canlegal.py` gains `--batch-size` and `--doc-prefix`, and `embedder.py`
+    gains `PrefixedEmbedder` and a `batch_size` argument on `build_embedder`. Defaults
+    are unchanged.
+- **Runbook:** `docs/lab_experiment_2026-12.md`.
+  - Part A: outcomes with the 30B, hand check, snapshot `canlegal-cases-v2`, outcomes
+    file to Arbutus.
+  - Part B: new indexes `canlegal-qwen3-8192` and `canlegal-nemotron-8192` next to
+    `canlegal-qwen3`, six evaluation runs, results table. Arbutus keeps its current
+    embedder.
+- **Known lint warning, untouched:** `embedder.py` `CachedEmbedder` `zip()` without
+  `strict=` (ruff B905).
+
+## 2026-12-06 — Lab run, Part A (case outcomes): A1–A4 done, stopped before A5
+
+Runbook: `docs/lab_experiment_2026-12.md`. Lab machine, vLLM Qwen/Qwen3-30B-A3B-GPTQ-Int4
+(served as `qwen3`), concurrency 8, about 170 s per full run of 1,065 cases (6.3 cases/s).
+
+- **Setup:** `.env` gained the vLLM block (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_THINKING_OFF=vllm`,
+  `EXPLORE_LLM_MODEL=qwen3`). `LLM_MODEL` stays `gemini-3-flash-preview` for `query_rewrite.py`.
+- **A1:** 1,117 cards (1,065 cases, 52 statutes), CARD_VERSION 2.
+- **First full run (original prompt):** 1 `error`, which failed on every retry. 2015 ONSC 1984
+  *Yonathan v Matrook*: the model quoted the whole numbered order, overran
+  `MAX_OUTPUT_TOKENS = 400`, and the JSON was cut off.
+- **Hand check, original prompt (30 cases, `--review 30 --seed 1`):** about 10–16/28 `group`
+  correct. 172 rulings saying "appeal allowed/dismissed" were filed as
+  `responsibility_decided`. Motions (strike, amend, abuse of process) were filed as
+  `responsibility_decided`. Mixed verdicts were not `partly`.
+- **Prompt changes (`legalrag/prompts/case_outcomes.yaml`, field names and values unchanged):**
+  - the quote must be under 60 words; for a long numbered order, copy only the first result
+    item;
+  - the quote is never a judge's name, signature line, heading or statement of law;
+  - group decision order is now: sent back → motion inside a proceeding (`procedural_ruling`)
+    → appeal or judicial review (any court, including SCC, Tax Court, superior court on
+    appeal) → remedy only → otherwise `responsibility_decided`;
+  - `partly` covers mixed criminal verdicts; sent back because the applicant won is `brought`.
+- **Final run (this prompt):** 1,065 cases; group {earlier_decision_reviewed 468,
+  procedural_ruling 171, responsibility_decided 154, penalty_or_remedy_set 142, unknown 66,
+  sent_back 64}; succeeded {answered 588, brought 350, unclear 94, partly 33};
+  unknown_reason {None 999, no_disposition 36, quote_not_verified 30, error 0}.
+- **Hand check, final prompt (scored by Claude against the prompt's rules, not yet by a person):**
+  - same 30 cases: `group` 21–23/27, `succeeded` about 20/27;
+  - a fresh 30 cases: `group` 23–25/28 (82–89%), `succeeded` 20–24/28 (71–86%).
+- **Remaining mistakes:**
+  - `succeeded` when the government brought the case (*Canada (AG) v. X*,
+    *Minister v. X*): a win for the AG or Minister is filed as `answered`;
+  - mixed results ("allowed in part", guilty on some counts) still mostly not `partly`;
+  - tax-court insurability appeals and some first-instance tribunal decisions are misgrouped.
+- **Tried and reverted:** a fourth prompt aimed at `succeeded` (identify the government
+  applicant; "in part" means `partly`). `partly` collapsed from 33 to 2 and it added new
+  errors.
+- **Decision:** outcomes accepted as they are (team call, 2026-12-06), despite `succeeded`
+  being below the runbook's ~85–90% target.
+- **A5 done:** 1,065 outcomes merged, `canlegal-cases` count 1117, snapshot
+  `canlegal-cases-v2` SUCCESS (1 shard, 0 failed).
+- **A6 pending:** the lab can't push to Arbutus (its host key isn't in the lab's
+  known_hosts), so `data/app/case_outcomes.jsonl` (≈0.5 MB) goes through the laptop. Then on
+  Arbutus: `python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2`.
+- **Not done:** Part B.
+
+## 2026-12-07 — Arbutus: case cards v2 with the lab outcomes
+
+- `data/app/case_outcomes.jsonl` arrived from the lab (1,065 cases, model `qwen3` on the
+  lab vLLM). Ran `python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2`.
+- **Results:**
+  - 1,065 of 1,065 cases have an outcome;
+  - groups: earlier decision reviewed 468, procedural ruling 171, responsibility decided
+    154, penalty or remedy set 142, sent back 64, unknown 66 (no disposition 36, quote not
+    verified 30);
+  - succeeded: answered 588, brought 350, unclear 94, partly 33.
+- **Index and snapshot:** `canlegal-cases` has 1,117 cards, and `outcome.group` can be
+  aggregated. The snapshot `canlegal/canlegal-cases-v2` reports SUCCESS; v1 is kept.
+- A6 is now done. The hand-check scores and the team's acceptance are in the lab entry
+  above. Known weak spot: `succeeded` when the government brings the case.
+
+## 2026-12-07 — Plan step 2: pipeline, case judge, cards per question
+
+Plan: `docs/case_views_implementation.md` step 2. The code is written and tested, but not
+deployed: `legalrag-api` still runs the old code until it's restarted.
+
+- **Pipeline:**
+  - retrieve 60 chunks;
+  - the cross-encoder keeps 40 (`retrieval.rerank_keep`);
+  - dedup keeps ≤3 per case (`cases.passages_per_case`), giving evidence `e1..eN` in
+    rerank order;
+  - the case judge takes the top 20 cases and keeps 10;
+  - the views get ≤20 passages, round-robin over the kept cases
+    (`generator.max_passages`).
+
+  `evidence_k` and `llm_evidence_k` are gone. The views may cite only the passages they
+  saw, plus `q`.
+- **New `legalrag/explore/cases.py`** (pure functions except `load_cards`):
+  - `dedup_chunks`;
+  - `group_cases`, where relevance is the best passage score (MaxP, never the sum);
+  - `relevance_bands`, where strong is ≥ μ+σ and related ≥ μ of all 60 scores;
+  - `generator_passages`;
+  - `load_cards`, one mget to `canlegal-cases` returning compact cards; `{}` plus one
+    warning if the index is missing.
+- **New `legalrag/explore/judge.py` + `prompts/case_judge.yaml`:**
+  - one `CaseJudgement` call per case (`why` first, then `relevance`), all in parallel;
+  - order is the label, then the rerank position;
+  - a failed call counts as `related`; `not_relevant` is never kept unless every case got
+    it;
+  - if the step times out (30 s) or every call fails, the order falls back to the rerank
+    order and a `view_error` is sent.
+  - The reasons go to the trace only.
+- **Engine:**
+  - `case_landscape` is sent twice: right after retrieval (bands and cards), then after
+    the judge (`used_in_views`, `judge_rank`);
+  - new `judging` status;
+  - trace steps `dedup` and `case_judge`.
+- **`views.py`:** `_documents` is replaced by `cases.group_cases`. `_run` is renamed
+  `run_agent`, and `test_views` was updated to match.
+- **OpenSearch client:** `knn_search`, `bm25_search` and `hybrid_search` now exclude
+  `embedding` from `_source` (the 2026-11-23 failure mode). New `mget(index, ids,
+  includes)`.
+- **Chat:** at most `chat.max_passages` (20) passages, those of the case being viewed
+  (any `eN` in the context) first.
+- **Rewrite leak fixed:** the example citation is gone from `formulator.yaml` and the
+  `citation_filter` description, and a rule says never to add names, citations or facts.
+  `formulate("mkhljk.")` now returns "mkhljk".
+- **Tests:** `tests/explore/test_cases.py` (8) and `test_judge.py` (5). The suite passes
+  except the known `test_metadata_propagated`.
+- **Live run** (in-process, embedder and reranker on CPU so the live GPU is untouched;
+  demo 684's question):
+  - 31 passages from 17 cases, cards found for 17 of 17;
+  - bands: strong 0.92, related 0.55;
+  - the judge made 17 calls in 2.0 s (30–47 output tokens each) and kept 10;
+  - Fact Breakdown and the comparison view built fine.
+  - The judge is lenient: most cases were labelled `on_point`, and *Wiebe Door* (the
+    leading test case) came 11th, so it wasn't kept.
+- **Watch:** the concept map failed on all three attempts by hitting the 2,500-token
+  output cap (cut-off JSON). That's a known failure, but with 20 passages instead of 15
+  it may happen more often. The step 8 demo rebuild will show the failure rate; if it
+  rises, set `generator.max_passages: 15`.
+
+## 2026-12-07 — Plan step 3 (frontend foundation) + deploy of steps 2–3
+
+- **Demos:** all 22 were rebuilt on the lab with the step 2 pipeline (no failed views) and
+  copied here. Each has 8–27 cases, cards and the judge's choice.
+- **`web/src/lib/cases.js`** (pure functions):
+  - `runCases`, with defaults for old demos and missing cards;
+  - `OUTCOME_GROUPS`, `SUCCEEDED`, `COURT_LEVELS`, `BANDS`, `DOC_TYPES`;
+  - `facetValue`, `facetLabel`, `filterCases` (with `skip`), `facetCounts`, `groupBy`,
+    `hasOutcomes`, `caseColor`, `outcomeLabel`.
+  - Tests: `src/lib/cases.test.js` (5) via `npm test` (`node --test src/lib/*.test.js`).
+- **New components:** `Meta`, `OutcomeChip`, `FilterBar`, `FacetList`,
+  `charts/StackedBar`, `charts/RelevanceStrip`. Outcome colour tokens `--won-*` and their
+  styles are in `theme.css`. `EMPTY_RUN` gains `filter: {}` and `colorBy`.
+- **No dot dividers:** all 38 uses are replaced by `Meta`, words or commas, and no dot
+  glyph is left in `web/src`.
+  - `onLook(item, detail?)` stores `{item, detail}`; suggestions no longer split strings.
+  - The chat context reads "Sources: R v Smith (e2)", and the backend still finds the
+    evidence id in it.
+- **Check:** this server has no Chrome, so `npm run smoke` can't run. Instead, an esbuild
+  + `react-dom/server` script (scratchpad) rendered every tab, the chat and progress
+  panels, and the new components for all 22 demos. No errors, and no dot glyphs in the
+  rendered text.
+- **Deployed** (no traffic in the previous 30 min):
+  - `sudo systemctl restart legalrag-api` (step 2 code and new demos);
+  - `npm run build` and `rsync` to `/srv/legalrag-web/`;
+  - the public site serves the new bundle.
+- **Live check through the API** ("Can my landlord evict me for complaining about
+  repairs?", all of Canada):
+  - first case list at 9.9 s (12 cases, all with cards);
+  - judge result at 12.1 s (6 kept);
+  - all views done at 58.9 s, with no errors.
+- **Not pushed:** this server has no GitHub login; push from the laptop.
+
+## 2026-12-07 — Plan step 4: Sources tab upgrade (frontend, deployed)
+
+- **`tabs/SourcesTab.jsx`** rebuilt on the "Cases hub" canvas; the tab keeps its name.
+  - Left: `FacetList` for jurisdiction, court level, outcome and type, with counts under
+    the other filters.
+  - Centre: `RelevanceStrip` (band lines, weak cases faded), an order switch ("Most
+    useful" = pipeline order, relevance, newest), and two-line case rows: relevance bar
+    shaded by band, citation, court, level, year, passage count, `OutcomeChip`, and an
+    "In views" tag for cases the judge kept.
+  - Filters are shared via `run.filter` and `run.colorBy` (`setFilter` and `setColorBy` in
+    `Exploration.jsx`); `FilterBar` above.
+- **New `components/CaseReader.jsx`:**
+  - outcome chip and group, and "Jump to the decision" (verified outcome quote, else the
+    regex hint);
+  - a case card box with only the known facts (parties with type, length, decision date,
+    registry, top statutes, cited cases, self-represented);
+  - the full text with passages and minimap shaded by the band of each passage's own
+    score.
+- **`HighlightedText`:** `band` per passage and an optional `decision` range.
+- **`lib/cases.js`:** `bandOf` and `runBands` (+1 test, 6 in total). The dead
+  `.group-*` CSS is removed.
+- **Checks:**
+  - outcome quote offsets line up with `/api/document` text (12 of 12 sampled);
+  - server-side render of all 22 demos, including Sources with three filter
+    combinations: list rows, strip ticks and chips equal `filterCases()`, and no dot
+    glyphs.
+  - No real-browser check: downloading a headless Chrome on the VM was not permitted.
+- **Deployed:** frontend only (`npm run build` + `rsync` to `/srv/legalrag-web/`); the
+  site serves `index-C7Lq2vtp.js`.
+- **Follow-up (same day):**
+  - `RelevanceStrip` gains a 0 / 0.5 / 1.0 score axis on the left, faint grid lines,
+    height 96 px, and the selected case's score shown above its bar.
+  - Each case row shows its relevance score (e.g. "0.92") next to the bar.
+  - The strip header names the actual thresholds ("strong from 0.63, related from
+    0.30").
+  - Deployed (frontend only).
+
+## 2026-12-07 — Views use 10–20 cases after the judge
+
+- **Team decision** (may change later), clarifying the diagram's "20 to 10": after the
+  LLM rerank, the views use 10–20 cases.
+  - `judge.select_kept()`: drop `not_relevant`, cap at `keep_max: 20`, top up to
+    `keep_min: 10` in judge order.
+  - `case_judge.candidates: 40`, so every case is judged (questions have 10–29).
+  - Fallback keeps the first `keep_max` in rerank order.
+- **Generator:** `max_passages: 20`, round-robin over the kept cases (1 each with 20 cases,
+  2 each with 10). Tried 30 first, on a live run:
+  - the plan's input was 6.9k tokens;
+  - Fact Breakdown and comparison looped to the 2.5k output cap, and their retries pushed
+    the concept map past the 16,384-token context (HTTP 400).
+  - Back to 20: same question, 13 of 14 cases kept, each view's input about 4.7k tokens,
+    no errors, done in 121 s (embedder and reranker on CPU). The comparison and concept
+    map still reached about 2.3k output tokens, close to the cap.
+- **Counts per step:**
+  - retrieve 60 chunks;
+  - rerank keeps 40;
+  - dedup keeps ≤3 per case, giving 20–40 passages from 10–29 cases;
+  - the judge keeps 10–20 cases;
+  - the views get 20 passages;
+  - chat gets 20 passages.
+- **Sources tab:** the tag now marks the exceptions, "Not in views" (judged not
+  relevant), instead of "In views" on almost every row.
+- **Tests:** `test_judge.py` covers `select_kept` (drop, cap, top-up) and the fallback.
+
+## 2026-12-07 — Sources: canvas-style case table, views tag removed
+
+- **The case list is now a table** like the canvas.
+  - Header row: Relevance, Case, Court and level, Year, Outcome, Passages (no dot
+    divider in "Court and level"). Every row uses the same CSS grid columns.
+  - Relevance cell: score number above a band-shaded bar.
+  - Case: dot, bold name (ellipsis) and citation.
+  - Court abbreviation over level; year; compact outcome chip (one line, full text on
+    hover); passage count.
+  - Sort by clicking Relevance (default, high to low) or Year in the header; the order
+    switch is gone.
+  - The centre column is wider (`flex: 3 1 560px`). Below 720 px the header hides and
+    rows stack.
+- **The "Not in views" / "In views" tag is removed** (team decision).
+- **Checks:** server-side render of all 22 demos; demo 684 has 6 header cells and 6 cells
+  per row, rows sorted 1.00 to 0.06, no views tag, no dot glyphs. Deployed (frontend
+  only).
+
+## 2026-12-07 — Plan step 5: Outcomes tab (frontend, deployed)
+
+- **New `tabs/OutcomesTab.jsx`**, tab `outcomes` after Sources (`lib/tabs.js`; ready
+  with Sources in `lib/progress.js`).
+  - Title band: cases per outcome group.
+  - "Outcome by": outcome group (default), court level, jurisdiction or decade.
+  - One `StackedBar` per row: length is the case count, segments are who succeeded plus
+    "Outcome unknown" (hover shows the reasons).
+  - Side panel: the clicked segment's cases (open in Sources), "Show these in Sources"
+    (merges the segment's filter into `run.filter` and switches tab) and "Ask about
+    them" (`onLook` with the cases' first evidence ids, then opens the Ask panel).
+  - Notes that statutes aren't counted. A run without outcome data says so.
+- **`lib/cases.js`:**
+  - `OUTCOME_SEGMENTS`, `outcomeSegment`, `segmentFilter`, `outcomeRows`;
+  - a new `decade` facet;
+  - the `succeeded` facet now returns `unknown` for unextracted outcomes.
+- **Bug caught by the check and fixed:** the first `segmentFilter` let "Unclear" match
+  unknown outcomes and overwrote the outcome filter for "Outcome unknown". There's a
+  regression test; `npm test` passes 8 of 8.
+- **Exploration:** Ask suggestions for Outcomes. The chat context is sliced to 300
+  characters (the `ChatRequest.context` limit).
+- **Checks:** server-side render of all 22 demos, plus Outcomes with a filter. Group
+  totals equal the Sources outcome facet, and every segment's filter count equals its
+  bar value under all four splits. Deployed (frontend only).
+- **Follow-up: Outcomes rebuilt to the canvas; bar overlap fixed.**
+  - The bar segments used the class `seg`, which collides with `Segmented`'s `.seg`
+    (`min-height: 40px`), so the bars stretched and overlapped. They're now
+    `stack-seg`, with no other rule on them.
+  - The layout now follows the "Outcome breakdown" canvas:
+    - header label "How the courts decided", H1 "Outcomes", totals per segment colour;
+    - a boxed mono "Outcome by" toggle;
+    - rows of 170 px label | 32 px bar with segment counts | n=, hairline rules under a
+      black top rule;
+    - a mono note and a colour legend;
+    - the side panel: "Selected" with a coloured dot and big title, the case list
+      (name, citation, court, year, ruling), "Filter all views to these N →", and an
+      "Ask about them" box. The largest segment is preselected.
+  - `StackedBar` now takes `scale` and draws segment widths as a share of the largest
+    row, with counts inside.
+  - Checked: render of all 22 demos. In demo 684 the row widths are proportional (11
+    cases = 100%) and the totals and selection are correct. Deployed (frontend only).
+
 ## 2026-12-11 to 2026-12-15 — Chat panel with actions and an answer check
 
 - **What:** the Ask panel is a chat that can act before answering. Actions
@@ -286,9 +700,9 @@ There is no plain-text answer step. Full guide and open decisions: `docs/explore
 - **Streaming** (`/api/chat`, NDJSON): `tool_status`, `evidence_added`, `fact_question`, `view_added`,
   `summary`, `delta`, `delta_reset`, `done` (answer, cited ids, removed sentences, actions, trace_id).
   Each message is traced. Older turns are folded into a summary; each history turn is cut to 8000 chars.
-- **Numbers come from code** (`explore/stats.py`). Outcome, court level and area of law come from
-  optional case cards (`data/case_cards.jsonl`, labelled by an LLM with `scripts/build_case_cards.py`);
-  the chart note says so when a chart uses them (`from_cards`).
+- **Numbers come from code** (`explore/stats.py`). Court level, outcome group and who the result
+  favours come from the case cards (`canlegal-cases` index via `cases.load_cards`); the chart note
+  says so when a chart uses them (`from_cards`).
 - **Answer check** (`chat.verify`): after the answer, one LLM call (prompt `chat_verify`) returns the
   sentences their cited passages do not support, including uncited sentences that state law
   (`chat.verify_uncited_words`). They are removed and listed under "Removed N statements". The text
@@ -299,10 +713,13 @@ There is no plain-text answer step. Full guide and open decisions: `docs/explore
   (`legalrag/api/errors.py`) with a "Try again" button.
 - **UI:** `ChatPanel.jsx` (streaming, fact card, removed list, phone layout), `StatsChart.jsx` (bar and
   split bar), the "From chat" tab (`ChatViewsTab.jsx`), and facts from the chat in the What-if tab.
-- **Shared code:** `views.make_model`, `views.structured` and `views.run_traced` are used by the
-  exploration and the chat; graph kinds, stats fields and the citation pattern are defined once.
-  The old single-call `chat` prompt was removed.
-- **Tests:** `tests/explore/test_chat_agent.py`, `tests/explore/test_user_error.py` (61 explore tests
+- **Shared code:** `utils/llm_agent.py` gains `make_model()` and `structured()` (used by
+  `build_agent` and the chat agent); `views.run_agent` passes extra arguments to `agent.run`. Graph
+  kinds, stats fields and the citation pattern are defined once. The old single-call `chat` prompt
+  was removed.
+- **Merged with main (case views):** the prompt gets at most `chat.max_passages` passages, the viewed
+  case's first (`chat.chat_passages`); graphs use those, counts use all of the run's passages.
+- **Tests:** `tests/explore/test_chat_agent.py`, `tests/explore/test_user_error.py` (explore tests
   pass). `tests/ingestion/test_chunker.py::test_metadata_propagated` fails independently of this work
   (`parent_size=None` in `chunker.py:77`).
 - **Known issue:** the answer streams before the check runs, so a removed sentence can show briefly.

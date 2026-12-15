@@ -10,7 +10,7 @@ import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
-from legalrag.explore import chat, chat_agent, stats, views
+from legalrag.explore import chat, chat_agent, chat_tools, stats, views
 from legalrag.explore.schemas import Evidence, View
 
 
@@ -72,8 +72,8 @@ def script(steps):
 
 @pytest.fixture
 def use_model(monkeypatch):
-    # tests run without case cards, whatever data/case_cards.jsonl holds on this machine
-    monkeypatch.setattr(stats, "load_case_cards", lambda path: {})
+    # tests run without case cards (no engine, so no cards index)
+    monkeypatch.setattr(chat_tools, "load_case_cards", lambda engine, doc_ids: {})
     # the answer check has its own tests below; scripted conversations skip it
 
     async def no_check(text, deps):
@@ -114,7 +114,8 @@ def test_case_counts_are_per_distinct_case():
 
 
 def test_counts_say_when_values_are_case_card_labels():
-    cards = {"A": {"outcome": "Failed"}, "B": {"outcome": "Succeeded"}, "C": {"outcome": "Failed"}}
+    cards = {"A": {"outcome": {"group": "sent_back"}}, "B": {"outcome": {"group": "procedural_ruling"}},
+             "C": {"outcome": {"group": "sent_back"}}}
     assert stats.case_counts(EVIDENCE, "outcome", cards)["from_cards"] is True
     assert stats.cross_counts(EVIDENCE, "jurisdiction", "outcome", cards)["from_cards"] is True
 
@@ -429,20 +430,20 @@ async def test_weak_search_result_tells_the_model(use_model):
 
 
 def test_cross_counts_split_each_bar_by_second_field():
-    cards = {"A": {"outcome": "Failed"}, "B": {"outcome": "Succeeded"}, "C": {"outcome": "Failed"}}
+    cards = {"A": {"outcome": {"group": "sent_back"}}, "B": {"outcome": {"group": "procedural_ruling"}},
+             "C": {"outcome": {"group": "sent_back"}}}
     res = stats.cross_counts(EVIDENCE, "jurisdiction", "outcome", cards)
     on = next(b for b in res["bars"] if b["label"] == "Ontario")
-    assert on["count"] == 2 and [(s["label"], s["count"]) for s in on["segments"]] == [("Failed", 2)]
+    assert on["count"] == 2 and [(s["label"], s["count"]) for s in on["segments"]] == [("Sent back", 2)]
     assert sorted(on["segments"][0]["evidence_ids"]) == ["e1", "e2", "e4"]
-    assert res["series"] == ["Failed", "Succeeded"]
+    assert res["series"] == ["Sent back", "Procedural ruling"]
     assert sum(s["count"] for b in res["bars"] for s in b["segments"]) == res["total_cases"] == 3
     assert "_ev_by_doc" not in stats.public(res)["bars"][0]
 
 
 def test_cross_counts_fold_small_groups_into_other():
-    evs = [ev(i, f"D{i}") for i in range(1, 10)]
-    cards = {f"D{i}": {"area_of_law": f"Area {i}"} for i in range(1, 10)}
-    res = stats.cross_counts(evs, "jurisdiction", "area_of_law", cards)
+    evs = [ev(i, f"D{i}", year=2000 + i) for i in range(1, 10)]
+    res = stats.cross_counts(evs, "jurisdiction", "year")
     assert len(res["series"]) == stats.MAX_SERIES and res["series"][-1] == "Other"
     assert sum(s["count"] for s in res["bars"][0]["segments"]) == 9
 
@@ -504,7 +505,8 @@ def _verify_model(unsupported):
 def _deps():
     from legalrag.explore.chat_tools import ChatDeps
     from legalrag.explore.trace import Trace
-    return ChatDeps(question="q", profile=None, passages=list(EVIDENCE), policy={"prompt_passage_chars": 500},
+    return ChatDeps(question="q", profile=None, passages=list(EVIDENCE), shown=list(EVIDENCE),
+                    policy={"prompt_passage_chars": 500},
                     trace=Trace("q", None, "t"), emit=lambda e: None)
 
 
@@ -604,3 +606,18 @@ def test_runaway_answer_is_cut_at_a_break():
     assert len(out) <= 6000 + len(CUT_NOTE) + 2 and out.endswith(CUT_NOTE)
     assert out.split("\n\n")[0].splitlines()[-1].endswith(".")
     assert cap_answer("short [e1].", 6000) == "short [e1]."
+
+
+def test_card_fields_read_tian_card_format():
+    cards = {"A": {"court_level": "appeal", "outcome": {"group": "sent_back", "succeeded": "brought"}},
+             "B": {"court_level": "superior", "outcome": {"group": "unknown", "succeeded": "unclear"}}}
+    levels = {b["label"]: b["count"] for b in stats.case_counts(EVIDENCE, "court_level", cards)["bars"]}
+    assert levels == {"Appeal courts": 1, "Superior courts": 1, "Unknown": 1}   # C has no card
+    won = {b["label"]: b["count"] for b in stats.case_counts(EVIDENCE, "succeeded", cards)["bars"]}
+    assert won == {"Side that brought the case": 1, "Unknown": 2}             # "unclear" counts as unknown
+
+
+def test_prompt_shows_viewed_case_first_and_at_most_max_passages():
+    from legalrag.explore.chat import chat_passages
+    shown = chat_passages(EVIDENCE, "Sources · Case C · e4", 2)
+    assert [p.evidence_id for p in shown] == ["e4", "e1"]

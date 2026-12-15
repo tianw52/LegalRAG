@@ -23,10 +23,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from legalrag.explore import stats, views
+from legalrag.explore import cases, stats, views
 from legalrag.explore.profile import UserProfile, profile_options
 from legalrag.explore.schemas import Evidence, PlannedView, View
 from legalrag.explore.trace import Trace
+from legalrag.prompts.loader import load_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -41,13 +42,14 @@ class ChatDeps:
     question: str                      # the exploration's question
     profile: UserProfile | None
     passages: list[Evidence]           # all passages the run has (grows with search_more)
+    shown: list[Evidence]              # the ones in the prompt: viewed case first (chat.chat_passages)
     policy: dict[str, Any]             # explore_policy.yaml → chat
     trace: Trace
     emit: Callable[[dict[str, Any]], None]
     engine: Any | None = None          # ExplorationEngine (None in tests / when search is off)
     scope: str = "profile"
     view_count: int = 0                # chat views already in the run (ids chat_1 …)
-    case_cards: dict[str, dict[str, Any]] = field(default_factory=dict)
+    case_cards: dict[str, dict[str, Any]] = field(default_factory=dict)  # doc_id → card (cards index)
     answering_fact: bool = False       # this message answers the chat's last fact question
     # per-message counters and results
     searches: int = 0
@@ -61,6 +63,11 @@ class ChatDeps:
     def valid_ids(self) -> set[str]:
         return {p.evidence_id for p in self.passages}
 
+    @property
+    def prompt_passages(self) -> list[Evidence]:
+        """What the model sees: the shown passages plus this message's search results."""
+        return self.shown + self.new_passages
+
     def by_id(self, ids: list[str] | None) -> list[Evidence]:
         if not ids:
             return list(self.passages)
@@ -70,6 +77,15 @@ class ChatDeps:
     def next_index(self) -> int:
         nums = [int(p.evidence_id[1:]) for p in self.passages if p.evidence_id[1:].isdigit()]
         return max(nums, default=0) + 1
+
+
+def load_case_cards(engine: Any | None, doc_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Case cards for *doc_ids* from the engine's cards index; {} without an engine or index."""
+    client = getattr(engine, "os_client", None)
+    if client is None or not doc_ids:
+        return {}
+    index = load_prompt("explore_policy")["cases"]["cards_index"]
+    return cases.load_cards(client, index, sorted(set(doc_ids)))
 
 
 def _province_label(code: str) -> str:
@@ -228,7 +244,7 @@ async def make_graph(deps: ChatDeps, kind: str, title: str, focus: str, evidence
         msg = f"Unknown graph kind {kind!r}. Use one of: {', '.join(GRAPH_KINDS)}."
         _record(deps, "make_graph", args, msg, ok=False)
         return msg
-    sources = deps.by_id(evidence_ids) or list(deps.passages)
+    sources = (deps.by_id(evidence_ids) if evidence_ids else []) or deps.prompt_passages
     _status(deps, "make_graph", f"Building a {kind.replace('_', ' ')}: {title}")
     ctx = views.prompt_context(deps.question, deps.profile, views.format_evidence(sources, len(sources)))
     planned = PlannedView(kind=kind, title=title, purpose=focus, focus=focus, why_useful="Requested in chat.")
@@ -263,6 +279,7 @@ async def case_stats(deps: ChatDeps, field_name: str, title: str, evidence_ids: 
     if (stop := _limit_reached(deps)) is not None:
         return stop
     sources = deps.by_id(evidence_ids) or list(deps.passages)
+    deps.case_cards.update(load_case_cards(deps.engine, [p.doc_id for p in sources if p.doc_id not in deps.case_cards]))
     try:
         if split_by:
             result = stats.cross_counts(sources, field_name, split_by, deps.case_cards)

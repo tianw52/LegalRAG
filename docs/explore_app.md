@@ -44,9 +44,9 @@ Explore-specific settings (`EXPLORE_*` in `.env`, see `legalrag/core/config.py`)
 |---|---|
 | `ingestion/canlegal_loader.py` | Loads `documents.json`; court/jurisdiction from `canlegal_courts.yaml`; `download_dataset()` |
 | `explore/engine.py` | `ExplorationEngine`: one exploration → event stream; document reader |
-| `explore/views.py` | Built-in views, LLM agents (`_agent`, `run_traced`, `formulate`), `ground()` evidence check |
+| `explore/views.py` | Built-in views, LLM agents (`_agent`, `run_agent`, `formulate`), `ground()` evidence check |
 | `explore/chat.py`, `chat_agent.py`, `chat_tools.py` | Chat panel: streaming, agent + actions, answer check |
-| `explore/stats.py` | Case counts for chat charts (metadata, plus case cards when present) |
+| `explore/stats.py` | Case counts for chat charts (metadata, plus court level and outcome from the case cards) |
 | `explore/schemas.py` | `Evidence` / `View` envelopes + LLM output schemas (field names match the Demo renderers) |
 | `explore/profile.py` | `UserProfile`, `ProfileStore` (JSON files, dev only), onboarding options |
 | `api/app.py` | FastAPI endpoints |
@@ -61,7 +61,6 @@ Explore-specific settings (`EXPLORE_*` in `.env`, see `legalrag/core/config.py`)
 | `ingest_canlegal.py` | Download + chunk + embed + index (see `docs/lab_ingestion.md`) |
 | `check_chunking.py` | Audit chunker invariants and quality on the corpus before re-ingesting |
 | `explore_cli.py` | Run one exploration through the API from the terminal; save the event stream |
-| `build_case_cards.py` | Label each case's outcome, court level and area of law (`data/case_cards.jsonl`) for chat charts |
 | `serve_qwen3_vllm.sh` | vLLM launcher for the lab 4090 |
 
 **Frontend** (`web/`): structure and conventions in [`web/README.md`](../web/README.md).
@@ -120,7 +119,8 @@ Items marked ✅ were decided in the 2026-10-12 session; the others are open.
    - Verify the `CM` code.
    - 73 documents (6.5%) still resolve to `unknown`, mostly `CANLII`-cited ones. Map them manually, infer from the text, or leave as is.
 9. **Retrieval sizes** (`explore_policy.yaml → retrieval`). Open:
-   - `top_k` 60, `evidence_k` 20, `llm_evidence_k` 15;
+   - `top_k` 60, `rerank_keep` 40, `cases.passages_per_case` 3, `case_judge` judges every case and keeps 10–20,
+     `generator.max_passages` 20 (see `docs/case_views_implementation.md` §1);
    - `use_formulator` (adds one LLM call).
 10. **Embedding.** ✅ Qwen3-Embedding-0.6B with no query instruction prompt (same as UBC). Open: whether to try `prompt_name="query"` for queries.
 11. **Chunking.** ✅ Flat RCTS, 1024 characters, 128 overlap, LangChain-style whole-piece overlap.

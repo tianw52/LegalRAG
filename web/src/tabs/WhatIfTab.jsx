@@ -1,5 +1,6 @@
 import { Dot, Pending, SourceLinks, Switch, TabHead } from "../components/primitives.jsx";
 import { FACT_STATUS, factIsOff, runFacts } from "../lib/facts.js";
+import Meta from "../components/Meta.jsx";
 
 // Facts that matter (fact_toggle view).  Flip a fact off to see what the
 // sources say would change.  Facts the user never mentioned start flipped.
@@ -7,7 +8,7 @@ import { FACT_STATUS, factIsOff, runFacts } from "../lib/facts.js";
 export default function WhatIfTab({ run, openEvidence, setAnswer, onLook }) {
   const view = run.views.fact_toggle;
   const facts = runFacts(run);
-  const topic = run.plan?.topic || "What-if";
+  const topic = run.plan?.topic || "Fact Breakdown";
 
   if (!view) {
     const failed = run.viewErrors?.fact_toggle;
@@ -44,7 +45,7 @@ export default function WhatIfTab({ run, openEvidence, setAnswer, onLook }) {
         </div>
       </section>
       <section className="band">
-        <h2 className="lbl band-label">Facts · flip to test</h2>
+        <h2 className="lbl band-label"><Meta items={["Facts", "Flip to test"]} /></h2>
         <ul className="rows facts" aria-live="polite">
           {facts.map((f) => {
             const isOff = factIsOff(f, run.answers);

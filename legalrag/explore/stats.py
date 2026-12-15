@@ -2,26 +2,19 @@
 
 Counts are per distinct case (doc_id), not per passage, over the passages the
 exploration (and chat searches) retrieved.  Fields come from each passage's
-index metadata; extra per-case fields (e.g. ``outcome``) are read from an
-optional case-cards file (JSONL keyed by ``doc_id``, path in
-``explore_policy.yaml`` → ``chat.case_cards_path``) when it exists.
+index metadata; card fields (court level, outcome) come from the case cards
+(``canlegal-cases`` index, loaded with ``explore/cases.load_cards``).
 """
 
 from __future__ import annotations
 
-import json
-import logging
 from collections import OrderedDict
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from legalrag.explore.schemas import Evidence
 
-logger = logging.getLogger(__name__)
-
 # field → label shown on the chart.  Metadata fields come from the index;
-# card fields are labels a language model read from each decision.
+# card fields come from the case cards (outcomes were read from each decision by an LLM).
 METADATA_FIELDS: dict[str, str] = {
     "court": "Court",
     "court_abbrev": "Court (short)",
@@ -30,12 +23,22 @@ METADATA_FIELDS: dict[str, str] = {
     "doc_type": "Document type",
 }
 CARD_FIELDS: dict[str, str] = {
-    "outcome": "Outcome",
     "court_level": "Court level",
-    "area_of_law": "Area of law",
+    "outcome": "Outcome",
+    "succeeded": "Who the result favours",
 }
 UNKNOWN = "Unknown"
 _JURISDICTION_EXTRA = {"federal": "Federal", "unknown": UNKNOWN}
+# card keys → labels, as in web/src/lib/cases.js
+_CARD_LABELS: dict[str, dict[str, str]] = {
+    "court_level": {"apex": "Supreme Court", "appeal": "Appeal courts", "superior": "Superior courts",
+                    "provincial": "Provincial courts", "tribunal": "Tribunals", "other": "Other"},
+    "outcome": {"responsibility_decided": "Responsibility decided",
+                "earlier_decision_reviewed": "Earlier decision reviewed", "sent_back": "Sent back",
+                "penalty_or_remedy_set": "Penalty or remedy set", "procedural_ruling": "Procedural ruling"},
+    "succeeded": {"brought": "Side that brought the case", "answered": "Side that answered it",
+                  "partly": "Partly both"},
+}
 
 
 def _jurisdiction_label(code: str) -> str:
@@ -46,20 +49,13 @@ def _jurisdiction_label(code: str) -> str:
     return names.get(code) or _JURISDICTION_EXTRA.get(code, code)
 
 
-@lru_cache(maxsize=4)
-def load_case_cards(path: str | None) -> dict[str, dict[str, Any]]:
-    """doc_id → card, or {} when the file is missing (the chart then says so)."""
-    if not path or not Path(path).exists():
-        return {}
-    cards: dict[str, dict[str, Any]] = {}
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            if line.strip():
-                card = json.loads(line)
-                if card.get("doc_id"):
-                    cards[card["doc_id"]] = card
-    logger.info("Loaded %d case cards from %s", len(cards), path)
-    return cards
+def _card_value(card: dict[str, Any], field: str) -> str | None:
+    """A card field's label; outcome fields sit under ``card["outcome"]`` (group, succeeded)."""
+    if field == "court_level":
+        key = card.get("court_level")
+    else:
+        key = (card.get("outcome") or {}).get("group" if field == "outcome" else "succeeded")
+    return _CARD_LABELS[field].get(key) if key else None
 
 
 def available_fields(cards: dict[str, dict[str, Any]]) -> dict[str, str]:
@@ -94,7 +90,7 @@ def case_counts(
     bars: dict[str, dict[str, Any]] = {}
     for doc_id, case in cases.items():
         ev: Evidence = case["ev"]
-        value = cards.get(doc_id, {}).get(field) if field in CARD_FIELDS else getattr(ev, field, None)
+        value = _card_value(cards.get(doc_id, {}), field) if field in CARD_FIELDS else getattr(ev, field, None)
         label = str(value) if value not in (None, "") else UNKNOWN
         if field == "jurisdiction" and label != UNKNOWN:
             label = _jurisdiction_label(label)

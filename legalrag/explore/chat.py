@@ -32,7 +32,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from legalrag.explore import chat_agent, stats
+from legalrag.explore import chat_agent, chat_tools
 from legalrag.explore.chat_tools import CITE_RE, ChatDeps
 from legalrag.explore.profile import UserProfile
 from legalrag.explore.schemas import Evidence
@@ -48,6 +48,7 @@ _RANGE = re.compile(r"\[e(\d+)\s*[-\u2013]\s*e?(\d+)\]")
 # a model with no tools sometimes writes a fake call ("make_graph(type=..., data=[...])") as text
 _FAKE_CALL = re.compile(r"^\s*(search_more|ask_fact|make_graph|case_stats|open_case)\s*\(.*?\)\s*$", re.M | re.S)
 _THINK = re.compile(r"<think>.*?</think>\s*", re.S)
+_EVIDENCE_ID = re.compile(r"\be\d+\b")
 
 
 HISTORY_TURN_CHARS = 8000
@@ -150,6 +151,18 @@ async def _history(req: ChatRequest, emit) -> tuple[list[tuple[str, str]], str]:
     return turns[older_end:], summary
 
 
+def chat_passages(evidence: list[Evidence], context: str, limit: int) -> list[Evidence]:
+    """At most *limit* passages: those of the case the user is looking at first, then by rank.
+
+    The viewed case is the one owning any evidence id (``e12``) named in *context*.
+    A run has up to 40 passages; sending all of them would crowd the model's context.
+    """
+    passages = [e for e in evidence if e.kind == "passage"]
+    named = set(_EVIDENCE_ID.findall(context))
+    focus_docs = {p.doc_id for p in passages if p.evidence_id in named}
+    return sorted(passages, key=lambda p: (p.doc_id not in focus_docs, p.rank or 0))[:limit]
+
+
 async def answer(
     req: ChatRequest, profile: UserProfile | None, engine: Any | None = None
 ) -> AsyncIterator[dict[str, Any]]:
@@ -164,9 +177,10 @@ async def answer(
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     passages = [e for e in req.evidence if e.kind == "passage"]
     deps = ChatDeps(
-        question=req.question, profile=profile, passages=list(passages), policy=chat_cfg, trace=trace,
+        question=req.question, profile=profile, passages=list(passages),
+        shown=chat_passages(passages, req.context, chat_cfg["max_passages"]), policy=chat_cfg, trace=trace,
         emit=queue.put_nowait, engine=engine, scope=req.scope, view_count=req.view_count,
-        case_cards=stats.load_case_cards(chat_cfg.get("case_cards_path")),
+        case_cards=chat_tools.load_case_cards(engine, [p.doc_id for p in passages if p.doc_id]),
         answering_fact=_answers_last_fact(req),
     )
 

@@ -172,9 +172,19 @@ Top candidates: 2017 ONSC 4487, 2014 ONSC 116, 2012 HRTO 1507, 2011 TCC 112, …
 
 `engine._rerank` scores all 60 candidates with Qwen3-Reranker-0.6B. The score is
 P("yes") for "does this passage help answer the query?", using the instruction in
-`explore_policy.yaml → reranker`. The best 20 (`retrieval.evidence_k`) become the
-evidence: `e1`…`e20`, plus `q` for the question itself. The engine streams them as
-`query` and `evidence` events. In this run: **20 passages from 8 documents**.
+`explore_policy.yaml → reranker`. The best 40 (`retrieval.rerank_keep`) are deduped
+to at most 3 per case (`cases.passages_per_case`, `explore/cases.py`) and become the
+evidence: `e1`…`eN` in rerank order, plus `q` for the question itself. The engine
+streams them as `query` and `evidence` events. A case's relevance is its best
+passage's score (never the sum), and its band (strong, related, weak) comes from the
+mean and standard deviation of all 60 scores. In this run (before the dedup change):
+**20 passages from 8 documents**; with it, runs show 10–29 cases.
+
+**Case judge** (`explore/judge.py`, `explore_policy.yaml → case_judge`): every case
+(up to 40) is judged by the LLM on their ≤3 passages, in parallel (one short call
+each, ~2 s in total on Arbutus). The views use 10–20 cases: those not judged
+`not_relevant`, at most 20, topped up to 10 in judge order (`case_judge.keep_min/keep_max`).
+On timeout or failure the order falls back to the rerank order.
 
 Each passage keeps its `doc_id` and character offsets. The Sources tab fetches the full
 document (`GET /api/document/{doc_id}`) and highlights the passage at those offsets.
@@ -182,14 +192,17 @@ document (`GET /api/document/{doc_id}`) and highlights the passage at those offs
 ### 7. Built-in views: under 0.1 s, no LLM
 
 `views.case_landscape` and `views.case_timeline` group the evidence by document,
-jurisdiction and year, and are streamed straight away. About **37 s** after the question,
+jurisdiction and year, and are streamed straight away. `case_landscape` carries each
+case's relevance, band and case card (from the `canlegal-cases` index), and is sent
+again after the case judge with `used_in_views` and the judge order. About **37 s** after the question,
 the Cases and Timeline tabs are usable.
 
 ### 8. LLM views, in parallel
 
 Both prompts get the same context (`views.prompt_context`): the question, the profile's
-audience, goal hint, interests and province, and the top 15 passages
-(`retrieval.llm_evidence_k`). Every prompt is in `prompts/explore_views.yaml`.
+audience, goal hint, interests and province, and up to 20 passages from the cases the
+judge kept, round-robin over the cases (`generator.max_passages`). Every prompt is in
+`prompts/explore_views.yaml`.
 
 - **Fact toggles** (`views.fact_toggle`, 282 s): 7 facts that would change the picture.
   Each has a status (stated, assumed or unknown), why it matters, what changes if it's
@@ -255,13 +268,13 @@ legalrag/
 ├── explore/                exploration app logic
 │   ├── engine.py           ExplorationEngine: one question → stream of events; document reader
 │   ├── views.py            view builders: built-in (no LLM), query rewrite, LLM views, planner,
-│   │                       grounding; shared LLM helpers (make_model, run_traced) + trace capture
+│   │                       grounding; run_agent + per-call trace capture (agents: utils/llm_agent.py)
 │   ├── schemas.py          Evidence / View envelopes + LLM output schemas (match Demo renderers)
 │   ├── profile.py          UserProfile + ProfileStore (JSON files, dev only); filter_province
 │   ├── chat.py             chat panel: request model, streaming, answer cap + [eN] cleanup
 │   ├── chat_agent.py       chat agent (tools or router mode) + answer check against the sources
 │   ├── chat_tools.py       chat actions: search again, ask one fact, make a graph, count cases, open a case
-│   ├── stats.py            case counts for charts (index metadata + optional data/case_cards.jsonl)
+│   ├── stats.py            case counts for chat charts (index metadata + case cards)
 │   ├── demos.py            Home page example questions per location + precomputed demos (data/demos/)
 │   └── trace.py            Trace (per-run record + INFO log lines) + TraceStore
 ├── core/

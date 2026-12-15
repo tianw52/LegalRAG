@@ -227,10 +227,30 @@ class CachedEmbedder(BaseEmbedder):
         return results  # type: ignore[return-value]
 
 
+class PrefixedEmbedder(BaseEmbedder):
+    """Prepends a fixed instruction/prefix to every text before embedding.
+
+    For models whose card asks for one, e.g. ``"query: "`` for questions and
+    ``"passage: "`` for documents.  The stored chunk text is unchanged.
+    """
+
+    def __init__(self, inner: BaseEmbedder, prefix: str) -> None:
+        self._inner = inner
+        self._prefix = prefix
+
+    @property
+    def dim(self) -> int:
+        return self._inner.dim
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return self._inner.embed([self._prefix + t for t in texts])
+
+
 def build_embedder(
     model_name: str | None = None,
     provider: str | None = None,
     cache_path: str | None = None,
+    batch_size: int | None = None,
 ) -> BaseEmbedder:
     """Factory: instantiate the correct embedder from settings.
 
@@ -244,12 +264,15 @@ def build_embedder(
     cache_path:
         If given, wrap the embedder with ``CachedEmbedder`` backed by a
         diskcache at this path.  Useful for eval runs with API-based models.
+    batch_size:
+        Texts per forward pass for local models (default 64).  Lower it for
+        large models or long chunks if the GPU runs out of memory.
     """
     resolved_provider = provider or settings.embedding.provider
     if resolved_provider == "sentence_transformers":
-        inner: BaseEmbedder = SentenceTransformerEmbedder(model_name=model_name)
+        inner: BaseEmbedder = SentenceTransformerEmbedder(model_name=model_name, batch_size=batch_size or 64)
     elif resolved_provider == "huggingface":
-        inner = HuggingFaceEmbedder(model_name=model_name)
+        inner = HuggingFaceEmbedder(model_name=model_name, batch_size=batch_size or 64)
     elif resolved_provider == "openai":
         inner = OpenAIEmbedder(model=model_name)
     else:

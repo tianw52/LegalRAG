@@ -26,6 +26,9 @@ from legalrag.core.config import OpenSearchSettings, settings
 logger = logging.getLogger(__name__)
 
 _HYBRID_PIPELINE_ID = "legalrag_hybrid_pipeline"
+# Search responses never carry the vectors: the app doesn't read them, they add ~1 MB per
+# search, and returning them (derived source) is what failed in the 2026-11-23 outage.
+_NO_VECTORS = {"excludes": ["embedding"]}
 
 
 class OpenSearchClient:
@@ -259,6 +262,7 @@ class OpenSearchClient:
         query: dict[str, Any] = {
             "size": k,
             "query": {"knn": {"embedding": knn_clause}},
+            "_source": _NO_VECTORS,
         }
         resp = self._client.search(index=self.index_name, body=query)
         return resp["hits"]["hits"]
@@ -283,6 +287,7 @@ class OpenSearchClient:
                     "filter": filter_clauses,
                 }
             },
+            "_source": _NO_VECTORS,
         }
         resp = self._client.search(index=self.index_name, body=query)
         return resp["hits"]["hits"]
@@ -307,6 +312,7 @@ class OpenSearchClient:
 
         query: dict[str, Any] = {
             "size": k,
+            "_source": _NO_VECTORS,
             "query": {
                 "hybrid": {
                     "queries": [
@@ -387,6 +393,21 @@ class OpenSearchClient:
             for doc in resp["docs"]
             if doc.get("found")
         }
+
+    def mget(self, index: str, ids: list[str], includes: list[str] | None = None) -> dict[str, dict]:
+        """Fetch documents by ``_id`` from any *index* in one round trip.
+
+        Returns ``{_id: _source}`` for the ids found (missing ids are omitted);
+        ``includes`` limits the returned ``_source`` fields.
+        """
+        if not ids:
+            return {}
+        resp = self._client.mget(
+            index=index,
+            body={"ids": ids},
+            _source_includes=includes or True,
+        )
+        return {doc["_id"]: doc["_source"] for doc in resp["docs"] if doc.get("found")}
 
     def index_exists(self) -> bool:
         return bool(self._client.indices.exists(index=self.index_name))

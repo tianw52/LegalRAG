@@ -78,7 +78,7 @@ class QueryRewriteOutput(BaseModel):
     )
     citation_filter: str | None = Field(
         default=None,
-        description="Neutral citation filter (e.g. '2010 BCCA 220'); null when not specified.",
+        description="Neutral citation filter, only if the question itself contains one; otherwise null.",
     )
     date_from: str | None = Field(
         default=None,

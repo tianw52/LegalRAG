@@ -4,6 +4,10 @@ How to build the exploration app's OpenSearch index (`canlegal-qwen3`) on the la
 and copy it to the laptop. Written so a Claude Code session on either machine can follow
 it step by step. Run the steps in order, and check each **Verify** line before moving on.
 
+> **December 2026 run** (case outcomes + Nemotron / 8,192-character chunk experiment):
+> follow `docs/lab_experiment_2026-12.md`. It builds new indexes next to `canlegal-qwen3`
+> and never deletes it.
+
 ## Why the lab
 
 Embedding ~63K chunks with Qwen3-Embedding-0.6B takes **5–9 hours on the laptop's M2**
@@ -116,6 +120,31 @@ should report the same number of chunks.
 
 The hybrid search pipeline (`legalrag_hybrid_pipeline`) is cluster state, not part of the
 snapshot. The API recreates it on startup.
+
+## Step 5 — Case cards (`canlegal-cases`)
+
+Deterministic per-document facts for the case views: court level, word count, parties,
+labelled header fields, cited cases and statutes, evidence-term counts, a disposition hint.
+There is no LLM and no embedding; it takes about 10 s on any machine
+(`legalrag/ingestion/case_cards.py`, `scripts/build_case_cards.py`). It lives in its own small
+index, so restoring it never touches `canlegal-qwen3`.
+
+**Restore** the snapshot (the repository folder already holds it next to `canlegal-qwen3-v1`;
+the Arbutus VM has the current copy: `rsync -avz ubuntu@206.12.101.59:opensearch-snapshots/ ./opensearch-snapshots/`):
+```bash
+curl -X DELETE localhost:9200/canlegal-cases            # only if an older copy exists
+curl -X POST "localhost:9200/_snapshot/canlegal/canlegal-cases-v1/_restore?wait_for_completion=true" \
+     -H 'Content-Type: application/json' -d '{"indices":"canlegal-cases","include_global_state":false}'
+```
+**Verify:** `curl localhost:9200/canlegal-cases/_count` reports `"count":1117`.
+
+**Or rebuild** it (downloads `documents.json` into `data/CanLegalRAGBench/` if missing):
+```bash
+python scripts/build_case_cards.py                       # data/app/case_cards.jsonl only
+python scripts/build_case_cards.py --index               # + the canlegal-cases index
+python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2   # + a new snapshot
+```
+Bump the snapshot suffix when the extraction changes (`CARD_VERSION` in `case_cards.py`).
 
 ## Troubleshooting
 

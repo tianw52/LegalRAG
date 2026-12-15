@@ -37,6 +37,7 @@ from pydantic_ai.usage import UsageLimits
 from legalrag.explore import chat_tools, stats, views
 from legalrag.explore.chat_tools import CITE_RE, ChatDeps
 from legalrag.prompts.loader import load_prompt
+from legalrag.utils import llm_agent
 
 GraphKind = Literal[chat_tools.GRAPH_KINDS]
 StatsField = Literal[tuple(stats.METADATA_FIELDS | stats.CARD_FIELDS)]
@@ -97,8 +98,8 @@ async def case_stats(
     With split_by, each bar is split by a second field ("outcomes by court level", "years by outcome").
 
     Args:
-        field: court, court_abbrev, jurisdiction, year, doc_type; outcome, court_level and area_of_law only
-            when the system prompt lists them as available.
+        field: court, court_abbrev, jurisdiction, year, doc_type; court_level, outcome and succeeded
+            (who the result favours) only when the system prompt lists them as available.
         title: Short chart title.
         evidence_ids: Limit the count to these sources; omit for all sources.
         split_by: Optional second field (same choices) to split each bar by; only when the user asks for
@@ -152,7 +153,7 @@ def _model_and_settings() -> tuple[OpenAIChatModel, dict[str, Any]]:
     chat_cfg = load_prompt("explore_policy")["chat"]
     # chat waits less than the exploration: a stuck LLM server becomes an error the user can retry.
     # Streaming: the timeout is per read, so long answers are fine as long as tokens keep coming.
-    return views.make_model(timeout=chat_cfg.get("llm_timeout_s"), max_tokens=chat_cfg.get("max_output_tokens"))
+    return llm_agent.make_model(timeout=chat_cfg.get("llm_timeout_s"), max_tokens=chat_cfg.get("max_output_tokens"))
 
 
 def history_messages(history: list[tuple[str, str]]) -> list[ModelMessage]:
@@ -179,7 +180,7 @@ def system_prompt(deps: ChatDeps, prompt_ctx: dict[str, str], context: str, fact
         summary=summary or "none",
         stats_fields=fields,
         max_searches=deps.policy["max_searches"],
-        evidence=chat_tools.passages_text(deps.passages, deps.policy["prompt_passage_chars"]),
+        evidence=chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"]),
     )
 
 
@@ -214,14 +215,15 @@ def _stream_kw(deps: ChatDeps) -> dict[str, Any]:
     return {"event_stream_handler": stream_handler(deps)} if deps.policy.get("stream", True) else {}
 
 
-async def _run_traced(agent: Agent, prompt: str, deps: ChatDeps, label: str, **kw: Any) -> Any:
-    return await views.run_traced(agent, prompt, deps.trace, label, deps=deps, **kw)
+async def _run_agent(agent: Agent, prompt: str, deps: ChatDeps, label: str, **kw: Any) -> Any:
+    return await views.run_agent(agent, prompt, deps.trace, label, deps=deps, **kw)
 
 
 def system_prompt_refresh(system: str, deps: ChatDeps) -> str:
     """Replace the evidence block (last section of the prompt) with the current passages."""
     head = system.split(EVIDENCE_MARKER)[0] if EVIDENCE_MARKER in system else system
-    return head + EVIDENCE_MARKER + chat_tools.passages_text(deps.passages, deps.policy["prompt_passage_chars"])
+    passages = chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"])
+    return head + EVIDENCE_MARKER + passages
 
 
 # ── Entry points ──────────────────────────────────────────────────────────────
@@ -238,7 +240,7 @@ async def run_tools(deps: ChatDeps, system: str, message: str, history: list[Mod
         model_settings=model_settings,
     )
     limits = UsageLimits(request_limit=deps.policy["max_tool_calls"] + 3)
-    return await _run_traced(
+    return await _run_agent(
         agent, message, deps, "chat_agent", message_history=history, usage_limits=limits, **_stream_kw(deps)
     )
 
@@ -246,9 +248,9 @@ async def run_tools(deps: ChatDeps, system: str, message: str, history: list[Mod
 async def run_router(deps: ChatDeps, system: str, message: str, history: list[ModelMessage]) -> str:
     model, model_settings = _model_and_settings()
     router_system = system + "\n\n" + load_prompt("explore_views")["chat_router"]["system"]
-    router = Agent(model, deps_type=ChatDeps, output_type=views.structured(RouterDecision),
+    router = Agent(model, deps_type=ChatDeps, output_type=llm_agent.structured(RouterDecision),
                    instructions=router_system, model_settings=model_settings)
-    decision: RouterDecision = await _run_traced(router, message, deps, "chat_router", message_history=history)
+    decision: RouterDecision = await _run_agent(router, message, deps, "chat_router", message_history=history)
     deps.log.append({"tool": "router", "args": decision.model_dump(exclude_none=True), "ok": True, "result": decision.action})
 
     result = ""
@@ -276,7 +278,7 @@ async def run_router(deps: ChatDeps, system: str, message: str, history: list[Mo
     final_system += ("\n\nThe action step is over: you have no tools now. Write only the answer text for the "
                      "user. Never write a tool call, function call or JSON.")
     writer = Agent(model, deps_type=ChatDeps, output_type=str, instructions=final_system, model_settings=model_settings)
-    return await _run_traced(writer, message, deps, "chat_answer", message_history=history, **_stream_kw(deps))
+    return await _run_agent(writer, message, deps, "chat_answer", message_history=history, **_stream_kw(deps))
 
 
 async def summarize(old_summary: str, turns: list[tuple[str, str]]) -> str:
@@ -346,10 +348,10 @@ async def verify(text: str, deps: ChatDeps) -> tuple[str, list[str]]:
                          for k, (a, b, u) in enumerate(units, 1))
     try:
         model, model_settings = _model_and_settings()
-        agent = Agent(model, output_type=views.structured(VerifyResult), instructions=cfg["system"],
+        agent = Agent(model, output_type=llm_agent.structured(VerifyResult), instructions=cfg["system"],
                       model_settings=model_settings)
         user = cfg["user"].format(passages=passages, sentences=numbered)
-        out: VerifyResult = await views.run_traced(agent, user, deps.trace, "chat_verify")
+        out: VerifyResult = await views.run_agent(agent, user, deps.trace, "chat_verify")
     except Exception as exc:  # noqa: BLE001 — an unchecked answer is better than no answer
         logger.warning("chat answer check failed: %r", exc)
         return text, []

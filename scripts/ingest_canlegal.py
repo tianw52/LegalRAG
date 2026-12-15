@@ -34,7 +34,7 @@ from tqdm import tqdm
 
 from legalrag.ingestion.canlegal_loader import CanLegalRAGBenchLoader, download_dataset
 from legalrag.ingestion.chunker import RecursiveCharacterTextSplitter
-from legalrag.ingestion.embedder import build_embedder
+from legalrag.ingestion.embedder import PrefixedEmbedder, build_embedder
 from legalrag.ingestion.indexer import OpenSearchIndexer
 from legalrag.opensearch.client import OpenSearchClient
 from legalrag.utils.logging import configure_logging
@@ -48,6 +48,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--embedding-model", default="Qwen/Qwen3-Embedding-0.6B")
     p.add_argument("--chunk-size", type=int, default=1024)
     p.add_argument("--chunk-overlap", type=int, default=128)
+    p.add_argument("--batch-size", type=int, default=None,
+                   help="Texts per embedding forward pass (default 64; lower for big models / long chunks)")
+    p.add_argument("--doc-prefix", default="",
+                   help="Prefix added before each chunk when embedding (only if the model card asks for one)")
     p.add_argument("--limit", type=int, default=None, help="Only ingest the first N documents")
     p.add_argument("--log-level", default="WARNING")
     return p.parse_args(argv)
@@ -63,7 +67,10 @@ def main(argv: list[str] | None = None) -> None:
     if args.limit:
         docs = docs[: args.limit]
 
-    embedder = build_embedder(model_name=args.embedding_model, provider=args.embedding_provider)
+    embedder = build_embedder(model_name=args.embedding_model, provider=args.embedding_provider,
+                              batch_size=args.batch_size)
+    if args.doc_prefix:
+        embedder = PrefixedEmbedder(embedder, args.doc_prefix)
     os_client = OpenSearchClient.from_settings(embedding_dim=embedder.dim, index_name=args.index_name)
     os_client.ensure_index()
     indexer = OpenSearchIndexer(os_client)
