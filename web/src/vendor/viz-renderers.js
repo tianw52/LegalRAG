@@ -466,10 +466,13 @@
 
     const root = document.createElement("div");
     root.className = "vr-comparison";
+    /* one grid column per criterion (the CSS default assumes 2) */
+    const gridCols = "minmax(110px, 1fr) repeat(" + cols.length + ", minmax(0, 200px))";
 
     /* ── header ── */
     const header = document.createElement("div");
     header.className = "vr-cmp-header";
+    header.style.gridTemplateColumns = gridCols;
     header.innerHTML = '<div class="vr-cmp-criterion-label"></div>';
     cols.forEach(function (c) {
       header.innerHTML += '<div class="vr-cmp-col-head">' + esc(c) + '</div>';
@@ -480,6 +483,7 @@
     rows.forEach(function (r, ri) {
       const row = document.createElement("div");
       row.className = "vr-cmp-row" + (ri % 2 === 0 ? "" : " vr-cmp-row-alt");
+      row.style.gridTemplateColumns = gridCols;
 
       /* criterion label */
       const crit = document.createElement("div");

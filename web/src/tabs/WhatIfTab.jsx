@@ -77,6 +77,18 @@ export default function WhatIfTab({ run, openEvidence, setAnswer, onLook }) {
           })}
         </ul>
       </section>
+      {(run.chatFacts || []).length > 0 && (
+        <section className="band">
+          <h2 className="lbl band-label">You told the chat</h2>
+          <ul className="rows chat-facts">
+            {run.chatFacts.map((f) => (
+              <li key={f.id}>
+                <span className="muted">{f.question}</span> <b>{f.answer}</b>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

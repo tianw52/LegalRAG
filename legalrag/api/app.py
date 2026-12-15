@@ -15,7 +15,7 @@ PUT  /api/profile/{user_id}       onboarding answers
 GET  /api/examples                benchmark questions for a location (?province=BC; explore_examples.yaml)
 GET  /api/demos/{query_id}        precomputed exploration of an example question (scripts/build_demos.py)
 POST /api/explore                 NDJSON stream of exploration events (see explore/engine.py)
-POST /api/chat                    NDJSON stream: Ask-panel answer grounded in an exploration's evidence
+POST /api/chat                    NDJSON stream: chat-panel actions + answer checked against the exploration's sources
 GET  /api/document/{doc_id}       full text + metadata for the document reader
 GET  /api/traces                  recent exploration traces (newest first)
 GET  /api/traces/{trace_id}       full trace: step timings, retrieval, rerank, LLM calls (live, logs or demos)
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -34,6 +35,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from legalrag.api.errors import user_error
 from legalrag.core.config import settings
 from legalrag.explore import chat, demos
 from legalrag.explore.engine import ExplorationEngine
@@ -54,6 +56,10 @@ async def lifespan(_: FastAPI):
     _state["profiles"] = ProfileStore(settings.explore.profiles_dir)
     yield
     _state.clear()
+
+
+# streamed answers must reach the browser at once (proxies such as nginx buffer otherwise)
+_NO_BUFFER = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
 app = FastAPI(title="LegalRAG Explore API", lifespan=lifespan)
@@ -148,9 +154,9 @@ async def explore(req: ExploreRequest) -> StreamingResponse:
                 yield json.dumps(event, default=str) + "\n"
         except Exception as exc:  # surface failures to the UI instead of a dropped stream
             logger.exception("Exploration failed")
-            yield json.dumps({"event": "error", "message": str(exc)}) + "\n"
+            yield json.dumps(user_error(exc)) + "\n"
 
-    return StreamingResponse(stream(), media_type="application/x-ndjson")
+    return StreamingResponse(stream(), media_type="application/x-ndjson", headers=_NO_BUFFER)
 
 
 @app.post("/api/chat")
@@ -159,13 +165,13 @@ async def chat_answer(req: chat.ChatRequest) -> StreamingResponse:
 
     async def stream():
         try:
-            async for event in chat.answer(req, profile):
+            async for event in chat.answer(req, profile, _state.get("engine")):
                 yield json.dumps(event) + "\n"
         except Exception as exc:
             logger.exception("Chat failed")
-            yield json.dumps({"event": "error", "message": f"{exc.__class__.__name__}: {exc}"}) + "\n"
+            yield json.dumps(user_error(exc)) + "\n"
 
-    return StreamingResponse(stream(), media_type="application/x-ndjson")
+    return StreamingResponse(stream(), media_type="application/x-ndjson", headers=_NO_BUFFER)
 
 
 @app.get("/api/traces")
@@ -187,3 +193,13 @@ def document(doc_id: str) -> dict:
     if doc is None:
         raise HTTPException(404, "document not found")
     return doc
+
+
+# Optional: serve the built web UI (web/dist) from the same port, e.g. on a
+# cluster node or a single-port deploy.  Set EXPLORE_WEB_DIST=web/dist.
+# Mounted last so every /api route above wins.
+_web_dist = os.environ.get("EXPLORE_WEB_DIST")
+if _web_dist and Path(_web_dist).is_dir():
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=_web_dist, html=True), name="web")

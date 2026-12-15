@@ -434,3 +434,55 @@ li.open .doc-name { font-weight: 600; }
 .chat-box input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 15px; min-height: 38px; outline: none; }
 .chat-box button { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; border: 0; background: var(--ink); color: var(--paper); display: grid; place-items: center; }
 @media (max-width: 960px) { .chat { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); z-index: 40; box-shadow: -12px 0 30px rgba(17, 17, 17, .18); } }
+
+/* ── Chat actions (steps, fact question, graphs from chat) ───────────────── */
+.chat-steps { list-style: none; margin: 0 0 8px; padding: 0 0 0 10px; border-left: 2px solid var(--line-strong); display: flex; flex-direction: column; gap: 2px; }
+.chat-added { margin: 8px 0 0; }
+.chat-view-btn { margin-top: 10px; display: block; background: transparent; border: 1px solid var(--ink); border-radius: 999px; min-height: 32px; padding: 0 14px; font-size: 13px; font-weight: 600; text-align: left; }
+.chat-view-btn:hover { background: var(--ink); color: var(--paper); }
+.fact-card { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--ink); background: var(--white); display: flex; flex-direction: column; gap: 8px; }
+.fact-card.done { border-color: var(--line-strong); background: transparent; }
+.fact-card p { margin: 0; }
+.fact-q { font-size: 15px; font-weight: 600; }
+.fact-form { display: flex; gap: 8px; }
+.fact-form input { flex: 1; min-width: 0; border: 1px solid var(--line-strong); padding: 6px 10px; font-size: 14px; background: var(--white); }
+.chat-facts li { padding: 8px 0; }
+.stats-chart { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.stats-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 40px; align-items: center; gap: 12px; background: transparent; border: 0; padding: 6px 4px; text-align: left; border-radius: 4px; }
+.stats-row:hover, .stats-row.on { background: var(--hover); }
+.stats-label { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-track { height: 18px; display: block; }
+.stats-bar { display: block; height: 100%; background: var(--federal); border-radius: 0 4px 4px 0; }
+.stats-row.on .stats-bar { background: var(--ink); }
+.stats-value { font-size: 14px; text-align: right; }
+.stats-note { margin-top: 8px; }
+
+/* chat answers: light markdown */
+.chat-text p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; }
+.chat-text p:last-child { margin-bottom: 0; }
+.chat-text ul, .chat-text ol { margin: 0 0 10px; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+.chat-text li { margin: 0 0 4px; }
+
+/* chat: caret while the answer streams in */
+.stream-caret { display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: text-bottom;
+  background: currentColor; opacity: .55; animation: caret-blink 1s steps(2, start) infinite; }
+@keyframes caret-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .stream-caret { animation: none; } }
+
+/* split bars (stats chart with a second field) */
+.stats-legend { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.stats-legend li { display: flex; align-items: center; gap: 6px; }
+.stats-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.split-row { cursor: default; }
+.split-row:hover { background: transparent; }
+.split-track { display: flex; gap: 2px; height: 18px; }
+.stats-seg { border: 0; padding: 0; min-width: 6px; height: 100%; cursor: pointer; }
+.stats-seg:last-child { border-radius: 0 4px 4px 0; }
+.stats-seg:hover { filter: brightness(1.08); }
+.stats-seg.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.stats-seg:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* chat: statements removed by the answer check */
+.chat-removed { margin: 8px 0 0; }
+.chat-removed summary { cursor: pointer; }
+.chat-removed ul { margin: 4px 0 0; padding-left: 18px; text-decoration: line-through; }

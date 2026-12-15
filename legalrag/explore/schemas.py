@@ -51,7 +51,7 @@ class View(BaseModel):
 
     view_id: str
     kind: str
-    source: Literal["builtin", "llm", "agent"]
+    source: Literal["builtin", "llm", "agent", "chat"]
     title: str
     description: str = ""
     renderer: str | None = None

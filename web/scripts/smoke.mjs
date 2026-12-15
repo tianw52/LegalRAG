@@ -170,7 +170,8 @@ try {
     await tab(page, "What-if", "16-demo-whatif");
     await tab(page, "Relations", "17-demo-relations");
     await tab(page, "Sources", "18-demo-sources");
-    await page.click(".ask-btn");
+    // The chat panel is open by default; open it only if it was closed.
+    if (!(await page.$(".chat"))) await page.click(".ask-btn");
     await page.waitForSelector(".chat");
     await shot(page, "19-demo-ask-panel");
     if (ASK) {

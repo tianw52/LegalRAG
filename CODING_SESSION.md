@@ -272,3 +272,37 @@ There is no plain-text answer step. Full guide and open decisions: `docs/explore
   ("built in 58 s with Qwen3-30B-A3B-GPTQ-Int4"; "Under the hood" header).
 - The 22 demo bundles were backfilled to `Qwen/Qwen3-30B-A3B-GPTQ-Int4` (all built on the lab
   2026-10-19 00:34–01:14 UTC). Test: `tests/explore/test_served_model.py`.
+
+## 2026-12-11 to 2026-12-15 — Chat panel with actions and an answer check
+
+- **What:** the Ask panel is a chat that can act before answering. Actions
+  (`legalrag/explore/chat_tools.py`): `search_more` (new passages get the next ids e21, e22 …),
+  `ask_fact` (one short question with answer buttons), `make_graph` (one of the 6 fixed graph kinds,
+  grounded like the planner's views; ids `chat_N`, source `chat`), `case_stats` (counts distinct cases
+  by a field, optionally split by a second field), `open_case` (reads more of a case around a passage).
+- **Two modes** (`explore_policy.yaml` → `chat.mode`): `tools` uses pydantic-ai tool calling (vLLM needs
+  `--enable-auto-tool-choice --tool-call-parser …`); `router` makes one structured call that picks one
+  action, then a second call writes the answer (any server).
+- **Streaming** (`/api/chat`, NDJSON): `tool_status`, `evidence_added`, `fact_question`, `view_added`,
+  `summary`, `delta`, `delta_reset`, `done` (answer, cited ids, removed sentences, actions, trace_id).
+  Each message is traced. Older turns are folded into a summary; each history turn is cut to 8000 chars.
+- **Numbers come from code** (`explore/stats.py`). Outcome, court level and area of law come from
+  optional case cards (`data/case_cards.jsonl`, labelled by an LLM with `scripts/build_case_cards.py`);
+  the chart note says so when a chart uses them (`from_cards`).
+- **Answer check** (`chat.verify`): after the answer, one LLM call (prompt `chat_verify`) returns the
+  sentences their cited passages do not support, including uncited sentences that state law
+  (`chat.verify_uncited_words`). They are removed and listed under "Removed N statements". The text
+  is kept if the check fails or flags every cited sentence; a short note is added if too little remains.
+- **Limits:** chat answers have their own token limit (`chat.max_output_tokens`) and are cut at a
+  paragraph break past `chat.max_answer_chars`; one fact question per message, at most 30 words;
+  chat LLM timeout `chat.llm_timeout_s`. Errors reach the user as plain messages
+  (`legalrag/api/errors.py`) with a "Try again" button.
+- **UI:** `ChatPanel.jsx` (streaming, fact card, removed list, phone layout), `StatsChart.jsx` (bar and
+  split bar), the "From chat" tab (`ChatViewsTab.jsx`), and facts from the chat in the What-if tab.
+- **Shared code:** `views.make_model`, `views.structured` and `views.run_traced` are used by the
+  exploration and the chat; graph kinds, stats fields and the citation pattern are defined once.
+  The old single-call `chat` prompt was removed.
+- **Tests:** `tests/explore/test_chat_agent.py`, `tests/explore/test_user_error.py` (61 explore tests
+  pass). `tests/ingestion/test_chunker.py::test_metadata_propagated` fails independently of this work
+  (`parent_size=None` in `chunker.py:77`).
+- **Known issue:** the answer streams before the check runs, so a removed sentence can show briefly.

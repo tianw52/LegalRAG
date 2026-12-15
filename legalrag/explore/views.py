@@ -109,10 +109,13 @@ _THINKING_OFF: dict[str, dict | None] = {
 }
 
 
-def _agent(output_type: type[BaseModel], system_prompt: str) -> Agent:
+def make_model(
+    timeout: float | None = None, max_tokens: int | None = None
+) -> tuple[OpenAIChatModel, dict[str, Any]]:
+    """The LLM and its settings from explore_policy.yaml → llm; *timeout* and *max_tokens* override it."""
     llm_cfg = load_prompt("explore_policy")["llm"]
     client = get_async_client().with_options(
-        timeout=llm_cfg["timeout"], max_retries=llm_cfg["http_retries"]
+        timeout=timeout or llm_cfg["timeout"], max_retries=llm_cfg["http_retries"]
     )
     model = OpenAIChatModel(
         settings.explore.llm_model or settings.llm.model,
@@ -120,36 +123,49 @@ def _agent(output_type: type[BaseModel], system_prompt: str) -> Agent:
     )
     model_settings: dict[str, Any] = {
         "temperature": llm_cfg["temperature"],
-        "max_tokens": llm_cfg["max_output_tokens"],
+        "max_tokens": max_tokens or llm_cfg["max_output_tokens"],
     }
     thinking_off = _THINKING_OFF[settings.llm.thinking_off]
     if thinking_off:
         model_settings["extra_body"] = thinking_off
+    return model, model_settings
+
+
+def structured(output_type: type[BaseModel]) -> Any:
+    """*output_type* wrapped for the output mode in explore_policy.yaml → llm.output_mode."""
+    return _OUTPUT_MODES[load_prompt("explore_policy")["llm"]["output_mode"]](output_type)
+
+
+def _agent(output_type: type[BaseModel], system_prompt: str) -> Agent:
+    model, model_settings = make_model()
     return Agent(
         model,
-        output_type=_OUTPUT_MODES[llm_cfg["output_mode"]](output_type),
+        output_type=structured(output_type),
         system_prompt=system_prompt,
         model_settings=model_settings,
-        output_retries=llm_cfg["retries"],
+        output_retries=load_prompt("explore_policy")["llm"]["retries"],
     )
 
 
-async def _run(agent: Agent, user_prompt: str, trace: Trace | None = None, label: str = "llm") -> Any:
-    """Run *agent*; if *trace* is given, record the full call (also on failure)."""
+async def run_traced(
+    agent: Agent, user_prompt: str, trace: Trace | None = None, label: str = "llm", **kw: Any
+) -> Any:
+    """Run *agent* (extra keyword arguments go to ``agent.run``); if *trace* is given, record the
+    full call, also on failure."""
     t = time.perf_counter()
     with capture_run_messages() as messages:
         try:
-            result = await agent.run(user_prompt)
+            result = await agent.run(user_prompt, **kw)
         except BaseException as exc:  # incl. CancelledError from a view timeout
             if trace:
-                trace.add_llm_call(_llm_record(label, agent, messages, t, error=exc))
+                trace.add_llm_call(llm_record(label, agent, messages, t, error=exc))
             raise
     if trace:
-        trace.add_llm_call(_llm_record(label, agent, messages, t, output=result.output, usage=result.usage()))
+        trace.add_llm_call(llm_record(label, agent, messages, t, output=result.output, usage=result.usage()))
     return result.output
 
 
-def _llm_record(label: str, agent: Agent, messages: list, t0: float, *, output: Any = None,
+def llm_record(label: str, agent: Agent, messages: list, t0: float, *, output: Any = None,
                 usage: Any = None, error: BaseException | None = None) -> dict[str, Any]:
     """Flatten an LLM exchange into a trace record (readable fields + raw messages)."""
     system, user, responses, thinking, retries = [], [], [], [], []
@@ -188,7 +204,7 @@ def _llm_record(label: str, agent: Agent, messages: list, t0: float, *, output: 
 async def formulate(question: str, trace: Trace | None = None) -> QueryRewriteOutput:
     """Query rewrite for retrieval, using legalrag/prompts/formulator.yaml."""
     agent = _agent(QueryRewriteOutput, load_prompt("formulator")["system"])
-    return await _run(agent, question, trace, "formulate")
+    return await run_traced(agent, question, trace, "formulate")
 
 
 def format_evidence(evidence: list[Evidence], limit: int) -> str:
@@ -247,7 +263,7 @@ async def fact_toggle(ctx: dict[str, str], valid_ids: set[str], trace: Trace | N
     prompts = load_prompt("explore_views")
     cfg = prompts["fact_toggle"]
     agent = _agent(FactToggleOutput, prompts["preamble"].format(**ctx) + "\n" + cfg["system"])
-    out = await _run(agent, cfg["user"].format(**ctx), trace, "fact_toggle")
+    out = await run_traced(agent, cfg["user"].format(**ctx), trace, "fact_toggle")
     spec = out.model_dump()
     for i, fact in enumerate(spec["facts"], 1):
         fact["id"] = f"f{i}"  # unique ids for the UI's toggles (see schemas.Fact)
@@ -272,7 +288,7 @@ async def plan(ctx: dict[str, str], trace: Trace | None = None) -> ExplorationPl
     system = prompts["preamble"].format(**ctx) + "\n" + prompts["planner"]["system"].format(
         **ctx, catalog=catalog, max_extra_views=max_views
     )
-    out: ExplorationPlan = await _run(
+    out: ExplorationPlan = await run_traced(
         _agent(ExplorationPlan, system), prompts["planner"]["user"].format(**ctx), trace, "plan"
     )
     out.views = out.views[:max_views]
@@ -292,7 +308,8 @@ async def build_adhoc(
     user = prompts["builder_user"].format(
         **ctx, view_title=planned.title, view_purpose=planned.purpose, view_focus=planned.focus
     )
-    out = await _run(_agent(ADHOC_OUTPUTS[planned.kind], system), user, trace, f"adhoc_{index}:{planned.kind}")
+    agent = _agent(ADHOC_OUTPUTS[planned.kind], system)
+    out = await run_traced(agent, user, trace, f"adhoc_{index}:{planned.kind}")
     renderer = entry["renderer"]
     body = out.model_dump()
     # Shape into the Demo renderer's spec format

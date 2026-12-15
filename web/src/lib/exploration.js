@@ -17,7 +17,8 @@ export const EMPTY_RUN = {
   marks: {},       // milestone → ms timestamp (lib/progress.js): retrieving, evidence, fact_toggle, plan, relations, done
   demo: null,      // {builtAt, model, totalS} when replayed from a precomputed demo
   answers: {},     // fact id → "yes" | "no" | "unsure" (Overview "narrow it down" ↔ What-if toggles)
-  chat: { threads: [], cur: null }, // Ask panel: [{id, title, msgs: [{role, text, ...}]}]
+  chat: { threads: [], cur: null }, // Ask panel: [{id, title, msgs: [{role, text, ...}], summary, summaryCovers}]
+  chatFacts: [],   // facts the user gave the chat: [{id, question, answer}] (sent with every chat message)
 };
 
 export function newRun(question, scope, province) {
@@ -81,4 +82,28 @@ export function evidenceIndex(run) {
   const map = {};
   (run?.evidence || []).forEach((e) => (map[e.evidence_id] = e));
   return map;
+}
+
+// ── Chat actions (POST /api/chat events) ─────────────────────────────────────
+
+// New passages from a chat search (ids continue e21, e22 …); duplicates ignored.
+export function addEvidence(run, items) {
+  const have = new Set(run.evidence.map((e) => e.evidence_id));
+  const fresh = items.filter((e) => !have.has(e.evidence_id));
+  return fresh.length ? { ...run, evidence: [...run.evidence, ...fresh] } : run;
+}
+
+// A graph or chart built by the chat (view_id chat_N, source "chat").
+export function addChatView(run, view) {
+  const viewOrder = run.viewOrder.includes(view.view_id) ? run.viewOrder : [...run.viewOrder, view.view_id];
+  return { ...run, views: { ...run.views, [view.view_id]: view }, viewOrder };
+}
+
+export function chatViews(run) {
+  return (run?.viewOrder || []).map((id) => run.views[id]).filter((v) => v && v.source === "chat");
+}
+
+export function setChatFact(run, fact) {
+  const rest = (run.chatFacts || []).filter((f) => f.id !== fact.id);
+  return { ...run, chatFacts: [...rest, fact] };
 }
