@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case metadata charts</title>
+<meta name="claude:search" content="A review page proposing chart designs for legal case metadata in an exploration app: document length, where matching passages sit, court level, shared statutes, citations between cases, party types and relevance over time. Each proposal shows a working example chart drawn from one real example question, with its encoding, colours, placement and the alternatives it rejects. Also proposes a corrected, colour-blind-safe outcome palette.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#F2F1ED,#151513);--panel:light-dark(#FFFFFF,#1E1E1B);--ink:light-dark(#111111,#ECEAE4);--muted:light-dark(#55554F,#A9A79F);
+  --line:light-dark(#D9D8D2,#34332E);--hover:light-dark(#E9E8E3,#26251F);--accent:light-dark(#E5482A,#FF6A4D);
+  --local:light-dark(#E5482A,#FF6A4D);--federal:light-dark(#2F4FD8,#7D95FF);--other:light-dark(#9C9B94,#8C8B84);--unknown:light-dark(#CFCEC7,#55544E);
+  --brought:light-dark(#008C84,#2DB5AB);--answered:light-dark(#C27A1A,#E0A040);--partly:light-dark(#6B4FA0,#A98BDB);
+  --neutral:light-dark(#9C9B94,#7E7D76);--empty:light-dark(#E4E3DD,#2C2B27);
+  --strong:light-dark(#111111,#ECEAE4);--related:light-dark(#8A8982,#9A988F);--weak:light-dark(#CFCEC7,#4A4943)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:72%;font-weight:750;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px);text-transform:uppercase}
+h2{font-size:clamp(24px,3vw,32px);text-transform:uppercase}
+h3{font-size:15px;font-stretch:100%;font-weight:650;letter-spacing:0;text-transform:none}
+p{margin:0;max-width:70ch}
+a{color:var(--ink)}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.muted{color:var(--muted)}
+.small{font-size:13.5px}
+header.band{border-bottom:2px solid var(--ink)}
+.lede{font-size:18px}
+.toc{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px}
+.toc a{text-decoration:none;border-bottom:1px solid var(--line)}
+.toc a:hover{border-color:var(--accent)}
+.prop{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px 40px;align-items:start}
+@media(max-width:860px){.prop{grid-template-columns:minmax(0,1fr)}}
+.fig{background:var(--panel);padding:18px;border:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.fig figcaption{font-size:13.5px;color:var(--muted)}
+.spec{display:flex;flex-direction:column;gap:12px}
+.spec dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;margin:0;font-size:15px}
+.spec dt{color:var(--muted)}
+.spec dd{margin:0}
+.why{border-left:3px solid var(--accent);padding-left:12px;font-size:15px}
+.tag{display:inline-block;font-size:12.5px;padding:1px 8px;border:1px solid var(--ink);border-radius:999px;margin-right:6px}
+.tag.rec{background:var(--ink);color:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:999px;margin-right:6px;vertical-align:-1px}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--muted);font:12.5px "IBM Plex Mono",monospace}
+.axis{stroke:var(--line)}
+.rows{display:flex;flex-direction:column;gap:7px}
+.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 2.6em;gap:10px;align-items:center;font-size:13.5px}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n{text-align:right;font-family:"IBM Plex Mono",monospace}
+.track{position:relative;height:14px;background:var(--empty);border-radius:2px}
+.track b{position:absolute;top:0;bottom:0;width:3px;border-radius:1px}
+.bar{height:14px;background:var(--ink);border-radius:0 4px 4px 0}
+.units{display:flex;flex-wrap:wrap;gap:3px}
+.units i{width:16px;height:16px;border-radius:3px;display:block}
+.grid4{display:grid;grid-template-columns:7.5em repeat(4,minmax(0,1fr));gap:3px;font-size:13px}
+.grid4 .h{color:var(--muted);text-align:center;padding:2px}
+.grid4 .rh{color:var(--muted);align-self:center}
+.grid4 .c{aspect-ratio:2/1;display:grid;place-items:center;border-radius:3px;font-family:"IBM Plex Mono",monospace}
+.sw{display:flex;flex-wrap:wrap;gap:10px}
+.sw div{display:flex;flex-direction:column;gap:4px;font-size:13px;width:9.5em}
+.sw span{height:34px;border-radius:4px}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:600px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.verdict{font-size:13.5px;font-family:"IBM Plex Mono",monospace}
+.no{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.no div{background:var(--panel);border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:4px;max-width:280px;opacity:0;transition:opacity .1s;z-index:9}
+[data-tip]{cursor:default}
+[data-tip]:hover{outline:2px solid var(--accent);outline-offset:1px}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <h1>Case metadata charts</h1>
+    <p class="lede">Seven chart proposals and one colour fix for the case metadata we extract, for review before we build any of them. Every chart below is drawn from a real example question in the app, so you can judge it on real data.</p>
+    <p class="small muted">Example: <span id="q"></span> <span class="mono">(example 300, Ontario: <span id="nq"></span> sources)</span>. Hover any mark for its case. Source data per field: <span class="mono">docs/case_metadata.md</span>.</p>
+    <nav class="toc" aria-label="Proposals">
+      <a href="#colours">P0 Outcome colours</a><a href="#length">P1 Length</a><a href="#where">P2 Where the matches are</a>
+      <a href="#courts">P3 Court level</a><a href="#statutes">P4 Statutes in common</a><a href="#citations">P5 Citations between cases</a>
+      <a href="#parties">P6 Who against whom</a><a href="#time">P7 Relevance over time</a><a href="#not">Not recommended</a>
+    </nav>
+    <p class="small">Rules every chart follows: one colour meaning per chart (jurisdiction or who succeeded, never both); quantities in one ink hue, never a rainbow; every mark is one case or a count of cases with n shown; no dot dividers. Questions return 8 to 27 cases, so charts show individual cases rather than percentages.</p>
+  </div>
+</header>
+
+<section class="band" id="colours">
+  <div class="wrap">
+    <h2>P0. Fix the outcome colours</h2>
+    <p>The colours now live on the Outcomes tab fail the colour-blindness check: "Partly both" and "Unclear" differ by only 3.2 (OKLab ΔE ×100, protan; the target is 8 or more) and by 8.6 even for full colour vision. Proposed: give "Partly both" its own hue and keep grey only for the two non-answers.</p>
+    <div class="cmp">
+      <div class="fig">
+        <h3>Now</h3>
+        <div class="sw" id="sw-now"></div>
+        <p class="verdict">Fails: partly vs unclear ΔE 3.2 (protan), 8.6 (normal); teal reads grey (chroma 0.08)</p>
+      </div>
+      <div class="fig">
+        <h3>Proposed</h3>
+        <div class="sw" id="sw-new"></div>
+        <p class="verdict">Passes all checks for the three hues: worst pair ΔE 12.5 (protan), 21.5 (normal); all ≥ 3:1 contrast on the paper colour</p>
+      </div>
+    </div>
+    <p class="small muted">Checked with the dataviz palette validator against the app's paper colour #F2F1ED. "Unclear" and "Outcome unknown" stay neutral greys on purpose (they say "no answer", not a category), told apart by a label and an outline. Jurisdiction red and blue pass (ΔE 28.4).</p>
+  </div>
+</section>
+
+<section class="band" id="length">
+  <div class="wrap">
+    <h2>P1. Length of each decision</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <svg id="c-length" height="120" role="img" aria-label="Dot strip of document length in words, log scale"></svg>
+        <div class="legend" id="lg-length"></div>
+        <figcaption>One dot per source, on a log scale of words. The tick marks the median.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "how much reading is this, and which are the long, full decisions?"</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">word_count</span>, 100% coverage, rule-based</dd>
+          <dt>Chart</dt><dd>Dot strip (one dot per case), log x axis</dd>
+          <dt>Colour</dt><dd>The shared "Colour by" (jurisdiction by default)</dd>
+          <dt>Where</dt><dd>Case profile panel; also a mini bar in the Sources table</dd>
+          <dt>Click</dt><dd>Opens the case in the reader</dd>
+        </dl>
+        <p class="why">Not a histogram: with 8 to 27 cases a bin holds 1 to 3 cases and the bin edges decide the shape. Log scale because within one question the longest case is typically about 13 times the shortest, and up to 77 times.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="where">
+  <div class="wrap">
+    <h2>P2. Where the matches are inside each decision</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <div class="rows" id="c-where"></div>
+        <div class="legend"><span><i style="background:var(--strong)"></i>Strong passage</span><span><i style="background:var(--related)"></i>Related</span><span><i style="background:var(--weak)"></i>Weak</span></div>
+        <figcaption>Each row is a source from start (left) to end (right); each tick is a retrieved passage, shaded by its own relevance. Sorted by relevance.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "does this case actually discuss my issue, or only mention it in the headnote or a list of cited cases?"</p>
+        <dl>
+          <dt>Data</dt><dd>passage <span class="mono">char_start</span> over <span class="mono">char_count</span>, passage <span class="mono">rerank_score</span>: retrieval</dd>
+          <dt>Chart</dt><dd>Position strip per case (small multiples)</dd>
+          <dt>Colour</dt><dd>One ink hue, three shades by band</dd>
+          <dt>Where</dt><dd>A narrow column in the Sources table</dd>
+          <dt>Click</dt><dd>A tick opens that passage in the reader</dd>
+        </dl>
+        <p class="why">Cheap: the data is already in every run. Across the 22 examples, matches fall throughout decisions: the first quarter of passages sit within the first 12 to 40% of the text and the last quarter beyond 60 to 87%, so position carries real information.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="courts">
+  <div class="wrap">
+    <h2>P3. How high in the court hierarchy</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <div class="rows" id="c-courts"></div>
+        <div class="legend" id="lg-courts"></div>
+        <figcaption>Rows in hierarchy order, one square per source, coloured by jurisdiction.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "is this binding authority (Supreme Court, appeal courts) or first-instance and tribunal decisions?"</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">court_level</span>, 90% known, rule-based from the court code</dd>
+          <dt>Chart</dt><dd>Unit chart: a ladder of levels, a square per case</dd>
+          <dt>Colour</dt><dd>The shared "Colour by"</dd>
+          <dt>Where</dt><dd>Case profile panel; replaces the court level facet bars there</dd>
+          <dt>Click</dt><dd>A row filters all views to that level</dd>
+        </dl>
+        <p class="why">Squares instead of bars so each case stays clickable and the jurisdiction mix shows inside each level. Order is the legal hierarchy, never by count.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="statutes">
+  <div class="wrap">
+    <h2>P4. Statutes the cases have in common</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <div class="rows" id="c-statutes"></div>
+        <figcaption>Statutes named in at least 2 of the retrieved cases; bar length is the number of cases naming it.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "which laws govern this issue?", the first thing a legal reader looks for.</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">statutes</span>, 90% of cases name one, rule-based</dd>
+          <dt>Chart</dt><dd>Ranked horizontal bars, count of cases</dd>
+          <dt>Colour</dt><dd>One ink colour (it's a count)</dd>
+          <dt>Where</dt><dd>Case profile panel, and Overview</dd>
+          <dt>Click</dt><dd>Filters all views to the cases naming that statute (new filter)</dd>
+        </dl>
+        <p class="why">Needs two small fixes: drop generic names the extractor lets through (here "An Act"), and send the full statute list instead of the top 5. A typical question has about 6 statutes shared by 2 or more cases.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="citations">
+  <div class="wrap">
+    <h2>P5. Which retrieved cases cite each other</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <svg id="c-arcs" height="230" role="img" aria-label="Arc diagram of citations between retrieved cases, placed by year"></svg>
+        <div class="legend" id="lg-arcs"></div>
+        <figcaption>Each dot is a source at its year; an arc joins a case to an earlier case it cites. Bigger dots are cited more by the others.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag">Maybe</span>Answers "which case is the leading authority the others build on?"</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">cited_in_corpus</span> limited to this question's cases, rule-based</dd>
+          <dt>Chart</dt><dd>Arc diagram on a year axis</dd>
+          <dt>Colour</dt><dd>The shared "Colour by"</dd>
+          <dt>Where</dt><dd>Case profile panel, shown only when there is a link</dd>
+          <dt>Click</dt><dd>A dot opens the case; hover lights its arcs</dd>
+        </dl>
+        <p class="why">Fixed positions (time) instead of a force-directed network, which moves on every load and gives positions no meaning. Caveat: 6 of the 22 example questions have no link at all, and the median is 3.5, so this often hides.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="parties">
+  <div class="wrap">
+    <h2>P6. Who against whom</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <div class="grid4" id="c-parties"></div>
+        <figcaption>First-named party (rows) against second-named party (columns), number of cases per pair. Darker = more cases.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag">Maybe</span>Answers "are these cases people against the government, against companies, or private disputes?"</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">parties</span> types, 95% of cases, rule-based on the case name</dd>
+          <dt>Chart</dt><dd>4 × 4 grid with counts</dd>
+          <dt>Colour</dt><dd>One sequential ink scale, count printed in every cell</dd>
+          <dt>Where</dt><dd>Case profile panel</dd>
+          <dt>Click</dt><dd>A cell filters all views to those cases</dd>
+        </dl>
+        <p class="why">Caveat: the type is a heuristic on the name, and "first-named" is not always the side that brought the case. Label it as names, not as plaintiff and defendant.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="time">
+  <div class="wrap">
+    <h2>P7. Relevance over time</h2>
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <svg id="c-time" height="240" role="img" aria-label="Scatter of decision year against relevance"></svg>
+        <div class="legend" id="lg-time"></div>
+        <figcaption>Each dot is a source: year across, relevance up. Dashed lines are this question's strong and related thresholds.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "is the most relevant law recent, or old and possibly superseded?"</p>
+        <dl>
+          <dt>Data</dt><dd><span class="mono">year</span> (dataset) and <span class="mono">relevance</span> (per question)</dd>
+          <dt>Chart</dt><dd>Scatter, one dot per case</dd>
+          <dt>Colour</dt><dd>The shared "Colour by"</dd>
+          <dt>Where</dt><dd>Timeline tab, as its main view (replaces the year lanes)</dd>
+          <dt>Click</dt><dd>Opens the case; drag across years to filter</dd>
+        </dl>
+        <p class="why">Uses the year, not <span class="mono">decision_date</span>: exact dates are known for at most 9 cases per question.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="not">
+  <div class="wrap">
+    <h2>Not recommended</h2>
+    <div class="no">
+      <div><h3>Pie or map of jurisdictions</h3><p class="small">A local search keeps only your province, federal and unknown (this example: 8 Ontario, 11 federal, 2 unknown), so a pie or map always shows the same two slices. The existing jurisdiction filter bars already say it.</p></div>
+      <div><h3>Histograms of anything</h3><p class="small">8 to 27 cases per question is too few for bins; dots that each stand for a case are both more honest and clickable.</p></div>
+      <div><h3>Self-represented and evidence counts as charts</h3><p class="small">0 to 6 self-represented cases per question, and evidence counts are word counts, not witnesses. Better as a filter ("self-represented party") and a column in the table.</p></div>
+      <div><h3>Decision date, registry, judge</h3><p class="small">Known for 49%, 16% and 33% of cases: too patchy to chart. Show them in the case card only.</p></div>
+      <div><h3>Word cloud of statutes or keywords</h3><p class="small">Size by word length and position by chance; ranked bars (P4) answer the same question exactly.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Decisions for you</h2>
+    <p>1. Which of P1 to P7 to build. 2. Whether P1, P3, P4, P5 and P6 go into a new "Case profile" tab (proposed), or into Sources and Overview. 3. Whether to switch to the P0 colours now.</p>
+  </div>
+</section>
+
+<div id="tip" role="tooltip"></div>
+<script id="data" type="application/json">{"question": "What are the requirements for keeping the identities of victims or witnesses confidential in court cases that involve domestic violence, particularly when a judge is obligated to issue such a protection order?", "province": "ON", "provinceLabel": "Ontario", "bands": {"strong": 0.4698, "related": 0.1746}, "cases": [{"id": "3e029ad7", "name": "Postmedia Network Inc. v. R.", "cit": "2022 ONSC 1544", "year": 2022, "court": "ONSC", "type": "case", "level": "superior", "j": "local", "rel": 0.974, "band": "strong", "words": 5760, "p1": "organization", "p2": "government", "statutes": ["Canadian Charter of Rights and Freedoms", "Criminal Code", "Courts of Justice Act"], "cites": ["bffe98ab", "4c7ce510"], "selfrep": true, "evid": 34, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.582, "strong"], [0.711, "strong"], [0.838, "related"]], "jc": "ON"}, {"id": "64ad8279", "name": "R. v. Kirkpatrick", "cit": "2025 ONSC 1457", "year": 2025, "court": "ONSC", "type": "case", "level": "superior", "j": "local", "rel": 0.931, "band": "strong", "words": 1411, "p1": "government", "p2": "individual", "statutes": ["Criminal Code"], "cites": [], "selfrep": false, "evid": 19, "group": "penalty_or_remedy_set", "won": "answered", "pos": [[0.227, "strong"], [0.442, "strong"]], "jc": "ON"}, {"id": "70354f5e", "name": "R. v. Dhami", "cit": "2019 ONCJ 10", "year": 2019, "court": "ONCJ", "type": "case", "level": "provincial", "j": "local", "rel": 0.875, "band": "strong", "words": 4002, "p1": "government", "p2": "individual", "statutes": ["Criminal Code"], "cites": [], "selfrep": false, "evid": 18, "group": "penalty_or_remedy_set", "won": "answered", "pos": [[0.653, "strong"], [0.813, "strong"], [0.844, "strong"]], "jc": "ON"}, {"id": "1ff37dd0", "name": "Sierra Club of Canada v. Canada (Minister of Finance)", "cit": "2002 SCC 41", "year": 2002, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.79, "band": "strong", "words": 10365, "p1": "government", "p2": "government", "statutes": ["Canadian Charter of Rights and Freedoms", "Federal Court Rules", "Criminal Code", "Canadian Environmental Assessment Act"], "cites": [], "selfrep": false, "evid": 24, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.107, "strong"], [0.28, "weak"]], "jc": "federal"}, {"id": "f2d1c630", "name": "R. v. J.P.", "cit": "2019 ONCJ 871", "year": 2019, "court": "ONCJ", "type": "case", "level": "provincial", "j": "local", "rel": 0.528, "band": "strong", "words": 4614, "p1": "government", "p2": "anonymized", "statutes": ["Criminal Code", "Young Offenders Act", "Youth Criminal Justice Act", "Canadian Charter of Rights and Freedoms"], "cites": [], "selfrep": false, "evid": 12, "group": "procedural_ruling", "won": "unclear", "pos": [[0.062, "strong"]], "jc": "ON"}, {"id": "81f95977", "name": "R. v. Quesnelle", "cit": "2014 SCC 46", "year": 2014, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.396, "band": "related", "words": 6464, "p1": "government", "p2": "individual", "statutes": ["Criminal Code", "Canadian Charter of Rights and Freedoms", "An Act", "Municipal Freedom of Information and Protection of Privacy Act", "Constitution Act"], "cites": [], "selfrep": false, "evid": 19, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.239, "related"]], "jc": "federal"}, {"id": "78f402a2", "name": "R. v. Antic", "cit": "2017 SCC 27", "year": 2017, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.169, "band": "weak", "words": 9990, "p1": "government", "p2": "individual", "statutes": ["Canadian Charter of Rights and Freedoms", "Criminal Code", "Bail Reform Act", "Supreme Court Act", "An Act"], "cites": [], "selfrep": false, "evid": 4, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.326, "weak"]], "jc": "federal"}, {"id": "d09db600", "name": "R. v. Jin", "cit": "2024 ONCJ 71", "year": 2024, "court": "ONCJ", "type": "case", "level": "provincial", "j": "local", "rel": 0.047, "band": "weak", "words": 531, "p1": "government", "p2": "individual", "statutes": [], "cites": [], "selfrep": false, "evid": 19, "group": "procedural_ruling", "won": "brought", "pos": [[0.784, "weak"], [0.0, "weak"]], "jc": "ON"}, {"id": "4c7ce510", "name": "Sherman Estate v. Donovan", "cit": "2021 SCC 25", "year": 2021, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.04, "band": "weak", "words": 15473, "p1": "individual", "p2": "individual", "statutes": ["Canadian Charter of Rights and Freedoms", "Privacy Act", "Personal Information Protection and Electronic Documents Act", "Freedom of Information and Protection of Privacy Act", "Civil Code"], "cites": ["1ff37dd0", "26109649", "81f95977"], "selfrep": false, "evid": 3, "group": "earlier_decision_reviewed", "won": "answered", "pos": [[0.581, "weak"], [0.824, "weak"], [0.678, "weak"]], "jc": "federal"}, {"id": "01580040", "name": "Belisle v. Canada (Attorney General), [2025] F.C.J. No. 1349", "cit": "2025 FC 1370", "year": 2025, "court": "FC", "type": "case", "level": "superior", "j": "federal", "rel": 0.04, "band": "weak", "words": 22110, "p1": "individual", "p2": "government", "statutes": ["Federal Courts Rules", "Federal Courts Act", "Constitution Act", "Canadian Human Rights Act", "Federal Court Rules", "Canada Act", "Uniform Commercial Code", "Criminal Code", "Federal Court Act"], "cites": ["4c7ce510", "1ff37dd0"], "selfrep": true, "evid": 74, "group": "procedural_ruling", "won": "answered", "pos": [[0.147, "weak"]], "jc": "federal"}, {"id": "decda9fc", "name": "R. v. P.V.", "cit": "2016 ONCJ 64", "year": 2016, "court": "ONCJ", "type": "case", "level": "provincial", "j": "local", "rel": 0.038, "band": "weak", "words": 9261, "p1": "government", "p2": "anonymized", "statutes": ["Criminal Code", "Mental Health Act", "Sex Offender Information Registration Act"], "cites": [], "selfrep": false, "evid": 6, "group": "unknown", "won": "unknown", "pos": [[0.0, "weak"]], "jc": "ON"}, {"id": "b02b2cb7", "name": "Dagenais v. Canadian Broadcasting Corp.", "cit": "1994 CANLII 39", "year": 1994, "court": null, "type": "case", "level": "unknown", "j": "unknown", "rel": 0.038, "band": "weak", "words": 33233, "p1": "individual", "p2": "organization", "statutes": ["Canadian Charter of Rights and Freedoms", "Supreme Court Act", "Criminal Code", "Contempt of Court Act", "Ontario Courts of Justice Act", "Young Offenders Act", "Canada Labour Code", "Constitution Act", "Ontario Court of Justice Criminal Proceedings Rules", "Neither the Criminal Code", "Any Charter", "Civil Code", "Freedom of Information and Protection of Privacy Act"], "cites": [], "selfrep": false, "evid": 45, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.311, "weak"], [0.771, "weak"], [0.812, "weak"]], "jc": "unknown"}, {"id": "71834012", "name": "Canadian Newspapers Co. v. Canada (Attorney General)", "cit": "1988 CANLII 52", "year": 1988, "court": null, "type": "case", "level": "unknown", "j": "unknown", "rel": 0.029, "band": "weak", "words": 3697, "p1": "organization", "p2": "government", "statutes": ["Canadian Charter of Rights and Freedoms", "Criminal Code", "Constitution Act"], "cites": [], "selfrep": false, "evid": 11, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.592, "weak"]], "jc": "unknown"}, {"id": "2e090ab3", "name": "R v Godard", "cit": "2023 ONSC 3528", "year": 2023, "court": "ONSC", "type": "case", "level": "superior", "j": "local", "rel": 0.029, "band": "weak", "words": 6132, "p1": "government", "p2": "individual", "statutes": ["Criminal Code"], "cites": [], "selfrep": false, "evid": 55, "group": "responsibility_decided", "won": "answered", "pos": [[0.067, "weak"]], "jc": "ON"}, {"id": "bffe98ab", "name": "Her Majesty the Queen in Right of Ontario v. Canadian Broadcasting Corporation", "cit": "2019 ONSC 1079", "year": 2019, "court": "ONSC", "type": "case", "level": "superior", "j": "local", "rel": 0.01, "band": "weak", "words": 18347, "p1": "government", "p2": "organization", "statutes": ["Criminal Code", "Canadian Charter of Rights and Freedoms", "Courts of Justice Act", "Family Law Rules", "Young Offenders Act", "Provincial Offences Act", "Municipal Act", "Youth Criminal Justice Act"], "cites": [], "selfrep": false, "evid": 37, "group": "earlier_decision_reviewed", "won": "answered", "pos": [[0.686, "weak"], [0.866, "weak"]], "jc": "ON"}, {"id": "3473fddb", "name": "Warman v. Western Canada for Us", "cit": "2006 CHRT 23", "year": 2006, "court": "CHRT", "type": "case", "level": "tribunal", "j": "federal", "rel": 0.256, "band": "related", "words": 3784, "p1": "individual", "p2": "government", "statutes": ["Canada Evidence Act", "Canadian Charter of Rights and Freedoms", "Canadian Human Rights Act", "Criminal Code"], "cites": [], "selfrep": true, "evid": 39, "group": "procedural_ruling", "won": "answered", "pos": [[0.853, "related"], [0.102, "related"]], "jc": "federal"}, {"id": "26109649", "name": "Lac d'Amiante du Québec Ltée v. 2858-0702 Québec Inc.", "cit": "2001 SCC 51", "year": 2001, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.042, "band": "weak", "words": 11120, "p1": "organization", "p2": "organization", "statutes": ["Quebec Charter", "Civil Code", "Canadian Charter of Rights and Freedoms", "Constitution Act", "Quebec Code", "Civil Code of Lower Canada and Code", "Scope and Interpretation of the Civil Code"], "cites": [], "selfrep": false, "evid": 15, "group": "earlier_decision_reviewed", "won": "answered", "pos": [[0.038, "weak"]], "jc": "federal"}, {"id": "896875f2", "name": "Zawilski v. Cogeco Connexion Inc.", "cit": "2025 CHRT 12", "year": 2025, "court": "CHRT", "type": "case", "level": "tribunal", "j": "federal", "rel": 0.006, "band": "weak", "words": 6318, "p1": "individual", "p2": "organization", "statutes": ["Canadian Human Rights Act", "Canadian Charter of Rights and Freedoms", "Quebec Charter"], "cites": ["4c7ce510", "1ff37dd0"], "selfrep": true, "evid": 0, "group": "procedural_ruling", "won": "answered", "pos": [[0.812, "weak"]], "jc": "federal"}, {"id": "f8519898", "name": "Immigration and Refugee Protection Act, SC 2001, c 27, s 162", "cit": "Immigration and Refugee Protection Act, SC 2001, c 27, s 162", "year": 2001, "court": null, "type": "statute", "level": "n/a", "j": "federal", "rel": 0.05, "band": "weak", "words": 46207, "p1": null, "p2": null, "statutes": ["Service Fees Act", "Citizenship Act", "Statutory Instruments Act", "Extradition Act", "Criminal Code", "Regulations Regulations", "Public Service Employment Act", "Immigration and Refugee Protection Act", "Canada Border Services Agency Act", "Corrections and Conditional Release Act", "Canadian Security Intelligence Service Act", "Indian Act", "Crimes Against Humanity and War Crimes Act", "Special Economic Measures Act", "Criminal Records Act"], "cites": [], "selfrep": false, "evid": 0, "group": null, "won": null, "pos": [[0.472, "weak"], [0.47, "weak"]], "jc": "federal"}, {"id": "1eb95503", "name": "Michel v. Graydon, [2019] S.C.J. No. 102", "cit": "2020 SCC 24", "year": 2020, "court": "SCC", "type": "case", "level": "apex", "j": "federal", "rel": 0.004, "band": "weak", "words": 24837, "p1": "individual", "p2": "individual", "statutes": ["Divorce Act", "Family Law Act", "Family Relations Act", "Parliament in the Divorce Act", "Administrative Recalculation of Child Support Regulations", "Alberta Rules", "An Act", "Employment and Assistance Act", "Family Maintenance Act", "Family Maintenance Regulations", "Parentage and Maintenance Act", "White Paper on Family Relations Act", "Spousal and Child Support Provisions of the Divorce Act", "British Columbia Family Law Act", "Interpretation Act"], "cites": [], "selfrep": false, "evid": 2, "group": "earlier_decision_reviewed", "won": "brought", "pos": [[0.635, "weak"]], "jc": "federal"}, {"id": "b2a41a5c", "name": "Woodgate et al. v. Royal Canadian Mounted Police", "cit": "2022 CHRT 3", "year": 2022, "court": "CHRT", "type": "case", "level": "tribunal", "j": "federal", "rel": 0.004, "band": "weak", "words": 7116, "p1": "individual", "p2": "individual", "statutes": ["Tribunal’s Rules", "Canadian Human Rights Tribunal’s Rules", "Canadian Human Rights Act"], "cites": ["1ff37dd0"], "selfrep": false, "evid": 9, "group": "procedural_ruling", "won": "partly", "pos": [[0.569, "weak"]], "jc": "federal"}]}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById("data").textContent);
+const cases = D.cases;
+const NS = "http://www.w3.org/2000/svg";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const J = { local: "var(--local)", federal: "var(--federal)", other: "var(--other)", unknown: "var(--unknown)" };
+const JL = { local: D.provinceLabel, federal: "Federal", other: "Other provinces", unknown: "Unknown" };
+const tipOf = (c) => `${c.name}, ${c.cit} (${c.year})`;
+document.getElementById("q").textContent = `"${D.question}"`;
+document.getElementById("nq").textContent = cases.length;
+
+function legendJ(id, list) {
+  const present = ["local", "federal", "other", "unknown"].filter((g) => list.some((c) => c.j === g));
+  document.getElementById(id).innerHTML = present.map((g) => `<span><i style="background:${J[g]}"></i>${esc(JL[g])}</span>`).join("");
+}
+
+// P0 swatches
+const sw = (list) => list.map(([c, l]) => `<div><span style="background:${c}"></span>${esc(l)}</div>`).join("");
+document.getElementById("sw-now").innerHTML = sw([["#0F6E6E", "Brought the case"], ["#C27A1A", "Answered it"], ["#79B8B1", "Partly both"], ["#BDBCB5", "Unclear"]]);
+document.getElementById("sw-new").innerHTML = sw([["var(--brought)", "Brought the case"], ["var(--answered)", "Answered it"], ["var(--partly)", "Partly both"], ["var(--neutral)", "Unclear (grey)"]]);
+
+// tooltip
+const tip = document.getElementById("tip");
+document.addEventListener("pointerover", (e) => {
+  const t = e.target.closest("[data-tip]");
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.getAttribute("data-tip");
+  tip.style.opacity = 1;
+});
+document.addEventListener("pointermove", (e) => {
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = `${x}px`; tip.style.top = `${e.clientY + 16}px`;
+});
+
+function el(name, attrs, parent) {
+  const n = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function txt(parent, x, y, s, anchor = "middle") {
+  const t = el("text", { x, y, "text-anchor": anchor }, parent);
+  t.textContent = s;
+  return t;
+}
+
+// P1 length dot strip (log scale, dots stacked to avoid overlap)
+function drawLength() {
+  const svg = document.getElementById("c-length");
+  const W = svg.clientWidth, H = 120, pad = 18, base = 78;
+  svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const lo = Math.log10(300), hi = Math.log10(100000);
+  const x = (w) => pad + ((Math.log10(Math.max(300, w)) - lo) / (hi - lo)) * (W - 2 * pad);
+  el("line", { x1: pad, x2: W - pad, y1: base + 8, y2: base + 8, class: "axis" }, svg);
+  for (const t of [300, 1000, 3000, 10000, 30000, 100000]) {
+    el("line", { x1: x(t), x2: x(t), y1: base + 8, y2: base + 12, class: "axis" }, svg);
+    txt(svg, x(t), base + 26, t >= 1000 ? `${t / 1000}k` : t);
+  }
+  txt(svg, W - pad, base + 42, "words", "end");
+  const sorted = [...cases].sort((a, b) => a.words - b.words);
+  const placed = [];
+  for (const c of sorted) {
+    const cx = x(c.words); let level = 0;
+    while (placed.some((p) => p.level === level && Math.abs(p.cx - cx) < 11)) level++;
+    placed.push({ cx, level });
+    const dot = el("circle", { cx, cy: base - level * 11, r: 5, fill: J[c.j], stroke: "var(--panel)", "stroke-width": 1.5, "data-tip": `${tipOf(c)}: ${c.words.toLocaleString()} words` }, svg);
+    dot.setAttribute("tabindex", "0");
+  }
+  const med = sorted[Math.floor(sorted.length / 2)].words;
+  el("line", { x1: x(med), x2: x(med), y1: 4, y2: base + 8, stroke: "var(--ink)", "stroke-dasharray": "3 3" }, svg);
+  txt(svg, x(med) + 6, 12, `median ${med.toLocaleString()}`, "start");
+}
+
+// P2 where the matches are
+function drawWhere() {
+  const rows = [...cases].sort((a, b) => b.rel - a.rel);
+  const shade = { strong: "var(--strong)", related: "var(--related)", weak: "var(--weak)" };
+  document.getElementById("c-where").innerHTML = rows.map((c) => `
+    <div class="row"><span class="nm" title="${esc(c.name)}">${esc(c.name)}</span>
+      <span class="track">${c.pos.map(([p, b]) => `<b data-tip="${esc(tipOf(c))}: passage at ${Math.round(p * 100)}% (${b})" style="left:calc(${(p * 100).toFixed(1)}% - 1px);background:${shade[b]}"></b>`).join("")}</span>
+      <span class="n">${c.rel.toFixed(2)}</span></div>`).join("");
+}
+
+// P3 court ladder
+function drawCourts() {
+  const order = [["apex", "Supreme Court"], ["appeal", "Appeal courts"], ["superior", "Superior courts"], ["provincial", "Provincial courts"], ["tribunal", "Tribunals"], ["unknown", "Unknown level"]];
+  document.getElementById("c-courts").innerHTML = order.map(([k, label]) => {
+    const inRow = cases.filter((c) => c.type === "case" && c.level === k);
+    return `<div class="row"><span class="nm">${label}</span><span class="units">${inRow.map((c) => `<i data-tip="${esc(tipOf(c))}" style="background:${J[c.j]}"></i>`).join("")}</span><span class="n">${inRow.length}</span></div>`;
+  }).join("");
+  legendJ("lg-courts", cases);
+}
+
+// P4 statutes in common
+function drawStatutes() {
+  const generic = new Set(["An Act", "The Act", "Act"]);
+  const count = new Map();
+  for (const c of cases) for (const s of new Set(c.statutes)) if (!generic.has(s)) count.set(s, (count.get(s) || 0) + 1);
+  const rows = [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+  const max = rows[0]?.[1] || 1;
+  document.getElementById("c-statutes").innerHTML = rows.map(([s, n]) => `
+    <div class="row"><span class="nm" title="${esc(s)}">${esc(s)}</span>
+      <span><div class="bar" data-tip="${esc(s)}: named in ${n} of ${cases.length} sources" style="width:${(n / max) * 100}%"></div></span>
+      <span class="n">${n}</span></div>`).join("");
+}
+
+// P5 arc diagram
+function drawArcs() {
+  const svg = document.getElementById("c-arcs");
+  const W = svg.clientWidth, H = 230, pad = 24, base = 190;
+  svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const years = cases.map((c) => c.year);
+  const y0 = Math.min(...years) - 1, y1 = Math.max(...years) + 1;
+  const xs = new Map();
+  const byYear = new Map();
+  const x = (y) => pad + ((y - y0) / (y1 - y0)) * (W - 2 * pad);
+  for (const c of [...cases].sort((a, b) => a.year - b.year)) {
+    const k = byYear.get(c.year) || 0; byYear.set(c.year, k + 1);
+    xs.set(c.id, x(c.year) + k * 7);
+  }
+  const citedBy = new Map();
+  for (const c of cases) for (const t of c.cites) citedBy.set(t, (citedBy.get(t) || 0) + 1);
+  el("line", { x1: pad, x2: W - pad, y1: base + 10, y2: base + 10, class: "axis" }, svg);
+  const span = y1 - y0, step = span > 30 ? 10 : 5;
+  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
+    el("line", { x1: x(y), x2: x(y), y1: base + 10, y2: base + 14, class: "axis" }, svg);
+    txt(svg, x(y), base + 28, y);
+  }
+  const arcs = el("g", {}, svg);
+  for (const c of cases) for (const t of c.cites) {
+    if (!xs.has(t)) continue;
+    const a = xs.get(c.id), b = xs.get(t), r = Math.abs(a - b) / 2;
+    el("path", { d: `M ${a} ${base} A ${r} ${Math.min(r, base - 10)} 0 0 1 ${b} ${base}`, fill: "none", stroke: "var(--muted)", "stroke-width": 1.5, "data-from": c.id, "data-to": t, opacity: 0.7 }, arcs);
+  }
+  for (const c of cases) {
+    const n = citedBy.get(c.id) || 0;
+    const dot = el("circle", { cx: xs.get(c.id), cy: base, r: 4 + Math.sqrt(n) * 3, fill: J[c.j], stroke: "var(--panel)", "stroke-width": 1.5, "data-tip": `${tipOf(c)}: cited by ${n} of these cases`, tabindex: "0" }, svg);
+    dot.addEventListener("pointerenter", () => arcs.querySelectorAll("path").forEach((p) => {
+      const on = p.dataset.from === c.id || p.dataset.to === c.id;
+      p.setAttribute("stroke", on ? "var(--accent)" : "var(--muted)"); p.setAttribute("opacity", on ? 1 : 0.25);
+    }));
+    dot.addEventListener("pointerleave", () => arcs.querySelectorAll("path").forEach((p) => { p.setAttribute("stroke", "var(--muted)"); p.setAttribute("opacity", 0.7); }));
+  }
+  legendJ("lg-arcs", cases);
+}
+
+// P6 party grid
+function drawParties() {
+  const types = [["individual", "Individual"], ["government", "Government"], ["organization", "Organization"], ["anonymized", "Name withheld"]];
+  const cnt = (a, b) => cases.filter((c) => c.type === "case" && c.p1 === a && c.p2 === b).length;
+  const max = Math.max(1, ...types.flatMap(([a]) => types.map(([b]) => cnt(a, b))));
+  let h = `<span></span>${types.map(([, l]) => `<span class="h">${l}</span>`).join("")}`;
+  for (const [a, la] of types) {
+    h += `<span class="rh">${la}</span>`;
+    for (const [b, lb] of types) {
+      const n = cnt(a, b), alpha = n ? 0.15 + 0.75 * (n / max) : 0;
+      const fg = alpha > 0.55 ? "var(--bg)" : "var(--ink)";
+      h += `<span class="c" data-tip="${la} v. ${lb}: ${n} ${n === 1 ? "case" : "cases"}" style="background:${n ? `color-mix(in oklab, var(--ink) ${Math.round(alpha * 100)}%, var(--panel))` : "var(--empty)"};color:${fg}">${n || ""}</span>`;
+    }
+  }
+  document.getElementById("c-parties").innerHTML = h;
+}
+
+// P7 year x relevance
+function drawTime() {
+  const svg = document.getElementById("c-time");
+  const W = svg.clientWidth, H = 240, l = 40, r = 14, t = 10, b = 34;
+  svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const years = cases.map((c) => c.year);
+  const y0 = Math.min(...years) - 2, y1 = Math.max(...years) + 2;
+  const x = (y) => l + ((y - y0) / (y1 - y0)) * (W - l - r);
+  const y = (v) => t + (1 - v) * (H - t - b);
+  for (const v of [0, 0.5, 1]) { el("line", { x1: l, x2: W - r, y1: y(v), y2: y(v), class: "axis" }, svg); txt(svg, l - 8, y(v) + 4, v.toFixed(1), "end"); }
+  const step = (y1 - y0) > 30 ? 10 : 5;
+  for (let yr = Math.ceil(y0 / step) * step; yr <= y1; yr += step) txt(svg, x(yr), H - 12, yr);
+  for (const [k, label] of [["strong", "strong"], ["related", "related"]]) {
+    el("line", { x1: l, x2: W - r, y1: y(D.bands[k]), y2: y(D.bands[k]), stroke: "var(--muted)", "stroke-dasharray": "4 4" }, svg);
+    txt(svg, W - r, y(D.bands[k]) - 5, `${label} from ${D.bands[k].toFixed(2)}`, "end");
+  }
+  for (const c of cases) {
+    el("circle", { cx: x(c.year), cy: y(c.rel), r: 6, fill: J[c.j], stroke: "var(--panel)", "stroke-width": 1.5, opacity: c.band === "weak" ? 0.45 : 1, "data-tip": `${tipOf(c)}: relevance ${c.rel.toFixed(2)}`, tabindex: "0" }, svg);
+  }
+  legendJ("lg-time", cases);
+}
+
+drawWhere(); drawCourts(); drawStatutes(); drawParties();
+const charts = [drawLength, drawArcs, drawTime];
+const ro = new ResizeObserver(() => charts.forEach((f) => f()));
+for (const id of ["c-length", "c-arcs", "c-time"]) ro.observe(document.getElementById(id));
+legendJ("lg-length", cases);
+}
+</script>
+</body>
+</html>

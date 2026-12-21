@@ -686,3 +686,32 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
     row, with counts inside.
   - Checked: render of all 22 demos. In demo 684 the row widths are proportional (11
     cases = 100%) and the totals and selection are correct. Deployed (frontend only).
+
+## 2026-12-21 — Metadata documentation and chart proposals (no app changes)
+
+- **New `docs/case_metadata.md`:** where every case field comes from.
+  - A: the dataset and `canlegal_courts.yaml`.
+  - B: rules in `case_cards.py`, with each field's rule, coverage and caveats.
+  - C: the LLM outcome pass, with verification, results and hand-check accuracy.
+  - D: per question (MaxP relevance, bands, dedup, judge, `used_in_views`).
+  - Plus what the UI receives (`CARD_FIELDS`) and what isn't extracted.
+- **Chart proposals for review:** `docs/proposals/metadata_charts.html`, built from
+  `metadata_charts.src.html` with demo 300's data inlined, and also an artifact page.
+  - P0: outcome colours. The live palette fails the dataviz validator: partly vs unclear
+    ΔE 3.2 protan and 8.6 normal; teal chroma 0.08. Proposed: brought #008C84,
+    answered #C27A1A, partly #6B4FA0, greys only for unclear and unknown. It passes:
+    worst ΔE 12.5 protan, 21.5 normal, all ≥3:1.
+  - P1 length dot strip (log scale), P2 passage position strips, P3 court-level unit
+    ladder, P4 shared statutes ranked bars, P5 citation arc diagram on years, P6 party
+    type grid, P7 year × relevance scatter.
+  - Not recommended: jurisdiction pie or map (a local search shows only your province,
+    federal and unknown), histograms (n = 8–27), self-represented and evidence charts,
+    decision date, registry and judge, word clouds.
+- **Measured on the 22 demos** to ground the proposals:
+  - citation links within a question: 0 in 6 questions, median 3.5, max 26;
+  - statutes shared by ≥2 cases: median about 6;
+  - self-represented cases: 0–6;
+  - decision dates known: ≤9 per question;
+  - longest/shortest case within a question: typically about 13×, up to 77×.
+- **Found while doing this:** the statute extractor lets the generic "An Act" through
+  (3 cases in demo 300); fix it before building P4.
