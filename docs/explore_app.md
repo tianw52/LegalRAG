@@ -44,7 +44,9 @@ Explore-specific settings (`EXPLORE_*` in `.env`, see `legalrag/core/config.py`)
 |---|---|
 | `ingestion/canlegal_loader.py` | Loads `documents.json`; court/jurisdiction from `canlegal_courts.yaml`; `download_dataset()` |
 | `explore/engine.py` | `ExplorationEngine`: one exploration → event stream; document reader |
-| `explore/views.py` | Built-in views, LLM agents (`_agent`, `_run`, `formulate`), `ground()` evidence check |
+| `explore/views.py` | Built-in views, LLM agents (`_agent`, `run_agent`, `formulate`), `ground()` evidence check |
+| `explore/chat.py`, `chat_agent.py`, `chat_tools.py` | Chat panel: streaming, agent + actions, answer check |
+| `explore/stats.py` | Case counts for chat charts (metadata, plus court level and outcome from the case cards) |
 | `explore/schemas.py` | `Evidence` / `View` envelopes + LLM output schemas (field names match the Demo renderers) |
 | `explore/profile.py` | `UserProfile`, `ProfileStore` (JSON files, dev only), onboarding options |
 | `api/app.py` | FastAPI endpoints |

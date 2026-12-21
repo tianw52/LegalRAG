@@ -268,10 +268,13 @@ legalrag/
 ├── explore/                exploration app logic
 │   ├── engine.py           ExplorationEngine: one question → stream of events; document reader
 │   ├── views.py            view builders: built-in (no LLM), query rewrite, LLM views, planner,
-│   │                       grounding; LLM agent factory (_agent/_run) + per-call trace capture
+│   │                       grounding; run_agent + per-call trace capture (agents: utils/llm_agent.py)
 │   ├── schemas.py          Evidence / View envelopes + LLM output schemas (match Demo renderers)
 │   ├── profile.py          UserProfile + ProfileStore (JSON files, dev only); filter_province
-│   ├── chat.py             Ask panel: streamed answer grounded in the run's evidence, [eN] cleanup
+│   ├── chat.py             chat panel: request model, streaming, answer cap + [eN] cleanup
+│   ├── chat_agent.py       chat agent (tools or router mode) + answer check against the sources
+│   ├── chat_tools.py       chat actions: search again, ask one fact, make a graph, count cases, open a case
+│   ├── stats.py            case counts for chat charts (index metadata + case cards)
 │   ├── demos.py            Home page example questions per location + precomputed demos (data/demos/)
 │   └── trace.py            Trace (per-run record + INFO log lines) + TraceStore
 ├── core/
@@ -316,7 +319,7 @@ The LegalBench-RAG evaluation uses `core/`, `ingestion/chunker.py`, `embedder.py
 | GET | `/api/examples?province=BC` | the 4 benchmark questions for a location (`prompts/explore_examples.yaml`), with `demo: true` when precomputed |
 | GET | `/api/demos/{query_id}` | precomputed exploration (events + metadata) of an example question (`explore/demos.py`, `scripts/build_demos.py`) |
 | POST | `/api/explore` | `{question, user_id?, scope: profile\|all}` → NDJSON event stream |
-| POST | `/api/chat` | Ask panel: `{question, message, context, history, evidence}` → NDJSON `delta`… `done {answer, evidence_ids}` (`explore/chat.py`) |
+| POST | `/api/chat` | chat panel: `{question, message, context, history, evidence, facts, …}` → NDJSON action events, `delta`… `done {answer, evidence_ids, removed, actions}` (event list in `explore/chat.py`) |
 | GET | `/api/document/{doc_id}` | full text (rebuilt from chunks) + metadata |
 | GET | `/api/traces?limit=20` | recent traces |
 | GET | `/api/traces/{trace_id}` | full trace (works while the run is still in progress, and for demos) |

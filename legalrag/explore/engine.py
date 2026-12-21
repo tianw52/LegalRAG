@@ -229,6 +229,39 @@ class ExplorationEngine:
             )
         return items
 
+    def search_passages(
+        self,
+        query: str,
+        profile: UserProfile | None,
+        trace: Trace,
+        *,
+        exclude_chunk_ids: set[str],
+        first_index: int,
+        limit: int,
+        scope: Scope = "profile",
+        province: str | None = None,
+    ) -> list[Evidence]:
+        """Chat "search again": retrieve + rerank *query*, drop chunks the run already
+        has, and return up to *limit* new passages numbered e{first_index}, e{first_index+1}, …
+
+        *province* (a jurisdiction code, or "all") overrides the profile filter when the
+        user asks about another province."""
+        sq = StructuredQuery(raw_query=query, reformulated_query=query)
+        if province == "all":
+            jurisdictions = None
+        elif province:
+            jurisdictions = [province, *(j for j in self._juris_cfg["always_include"] if j != province)]
+        else:
+            jurisdictions = self._jurisdictions(profile, scope)
+        candidates, _ = self._search(sq, jurisdictions, trace)
+        candidates = [rc for rc in candidates if rc.chunk.chunk_id not in exclude_chunk_ids]
+        ranked = self._rerank(sq, candidates, trace)[:limit]
+        items = self._evidence(query, ranked)[1:]  # drop the "q" item
+        for offset, ev in enumerate(items):
+            ev.evidence_id = f"e{first_index + offset}"
+            ev.rank = first_index + offset
+        return items
+
     # ── Main entry point ──────────────────────────────────────────────────────
 
     async def explore(

@@ -98,12 +98,15 @@ def case_timeline(evidence: list[Evidence]) -> View:
 
 # ── LLM plumbing (agents: legalrag/utils/llm_agent.py) ─────────────────────────
 
-async def run_agent(agent: Agent, user_prompt: str, trace: Trace | None = None, label: str = "llm") -> Any:
-    """Run *agent*; if *trace* is given, record the full call (also on failure)."""
+async def run_agent(
+    agent: Agent, user_prompt: str, trace: Trace | None = None, label: str = "llm", **kw: Any
+) -> Any:
+    """Run *agent* (extra keyword arguments go to ``agent.run``); if *trace* is given, record the
+    full call, also on failure."""
     t = time.perf_counter()
     with capture_run_messages() as messages:
         try:
-            result = await agent.run(user_prompt)
+            result = await agent.run(user_prompt, **kw)
         except BaseException as exc:  # incl. CancelledError from a view timeout
             if trace:
                 trace.add_llm_call(_llm_record(label, agent, messages, t, error=exc))

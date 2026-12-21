@@ -123,10 +123,6 @@ reranker:
     explain the applicable law
   batch_size: 8
 
-# ── Ask panel (legalrag/explore/chat.py) ──────────────────────────────────────
-chat:
-  max_passages: 20            # passages sent with each question: the viewed case's first, then by rank
-
 # ── Planner ──────────────────────────────────────────────────────────────────
 planner:
   # The planner LLM decides whether extra (ad-hoc) views are useful at all and
@@ -172,3 +168,27 @@ llm:
   # HTTP-level retries on timeouts/5xx (separate from `retries`, which re-asks
   # the model after invalid JSON).  Keep low: a retried local call re-queues.
   http_retries: 1
+
+# ── Chat (legalrag/explore/chat.py, chat_agent.py, chat_tools.py) ───────────
+chat:
+  # tools = model chains actions by tool calling (vLLM needs --enable-auto-tool-choice);
+  # router = one action per message chosen as JSON (works on any server).
+  mode: tools
+  max_passages: 20          # passages in the prompt: the viewed case's first, then by rank
+  llm_timeout_s: 90         # per LLM read in chat; a stuck server → error event + Try again
+  graph_timeout_s: 150      # make_graph build limit (normal: 40-70 s)
+  max_output_tokens: 1500    # chat answers only (a runaway list once reached 12,000 characters)
+  max_answer_chars: 6000     # longer answers are cut at a paragraph break with a note
+  verify_uncited_words: 8   # uncited sentences this long are checked too (law from general knowledge)
+  verify: true              # check cited sentences against their passages after the answer; drop unsupported ones
+  stream: true              # send answer text as it is written (delta events)
+  max_tool_calls: 4          # actions per message (search, ask, graph, stats, open)
+  max_searches: 2            # search_more calls per message
+  weak_match_score: 0.3     # best reranker score of a chat search below this → model told coverage is weak
+  passages_per_search: 8     # new passages kept per search (after rerank, new chunks only)
+  max_total_passages: 100    # no more searches once a run has this many sources
+  max_history: 8             # recent turns sent verbatim; older ones are summarised
+  prompt_passage_chars: 1200 # passage text shown to the chat model per source
+  open_case_chars: 5000      # text read around a passage by open_case
+  # Optional per-case fields (outcome, court_level, area_of_law) for stats charts:
+  # JSONL keyed by doc_id.  Missing file → only index metadata can be counted.

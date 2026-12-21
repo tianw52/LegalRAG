@@ -1,5 +1,6 @@
 // Derived numbers for one exploration run (Overview stats, tab counts,
 // timeline lanes).  Documents come from the server's case_landscape view.
+import { chatViews } from "./exploration.js";
 import { GROUP_ORDER, jurisdictionGroup } from "./jurisdiction.js";
 
 export function runDocuments(run) {
@@ -35,5 +36,6 @@ export function runCounts(run) {
     documents: runDocuments(run).length,
     passages: runPassages(run).length,
     maps: maps.length,
+    chatViews: chatViews(run).length,
   };
 }

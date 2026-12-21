@@ -69,7 +69,7 @@ export function exploreStream({ question, userId, scope }, onEvent, signal) {
   return ndjson("/api/explore", { question, user_id: userId, scope }, onEvent, signal);
 }
 
-// Ask panel answer: {event: "delta", text} … {event: "done", answer, evidence_ids} (legalrag/explore/chat.py).
+// Ask panel: action events, then {event: "delta", text} … {event: "done", answer, evidence_ids, removed}; full list in legalrag/explore/chat.py.
 export function chatStream(body, onEvent, signal) {
   return ndjson("/api/chat", body, onEvent, signal);
 }

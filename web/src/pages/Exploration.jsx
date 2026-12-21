@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import ChatPanel from "../components/ChatPanel.jsx";
 import TracePanel from "../components/TracePanel.jsx";
+import ChatViewsTab from "../tabs/ChatViewsTab.jsx";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
 import { runCounts } from "../lib/stats.js";
@@ -22,6 +23,7 @@ const SUGGESTIONS = {
   sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
   timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
   relations: () => ["Explain this in plain words", "Walk me through it step by step"],
+  chat: () => ["Explain this graph simply", "Compare the top 3 cases"],
 };
 
 // One exploration, split into tabs.  Every tab reads the same run state
@@ -32,7 +34,9 @@ export default function Exploration({ run, profile, options, userProvince, rende
   const [focusId, setFocusId] = useState(null); // evidence id shown in the Sources reader
   const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
   const [showTrace, setShowTrace] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
+  // chat panel open by default on wide screens; on phones it would cover the page, so it starts closed
+  const [chatOpen, setChatOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 960);
+  const [chatView, setChatView] = useState(null); // view shown in the "From chat" tab
   const [now, setNow] = useState(Date.now());
 
   // Re-render while building so progress estimates move
@@ -138,6 +142,7 @@ export default function Exploration({ run, profile, options, userProvince, rende
             {tab === "outcomes" && <OutcomesTab {...shared} onAsk={() => setChatOpen(true)} />}
             {tab === "timeline" && <TimelineTab {...shared} />}
             {tab === "relations" && <RelationsTab {...shared} />}
+            {tab === "chat" && <ChatViewsTab {...shared} focusView={chatView} setFocusView={setChatView} />}
           </main>
           <footer className="footer lbl">Organises retrieved legal sources for exploration. Not legal advice.</footer>
         </div>
@@ -151,6 +156,10 @@ export default function Exploration({ run, profile, options, userProvince, rende
             updateRun={updateRun}
             onOpenEvidence={openEvidence}
             onGoTab={openTab}
+            onOpenView={(id) => {
+              setChatView(id);
+              openTab("chat");
+            }}
             onClose={() => setChatOpen(false)}
           />
         )}
