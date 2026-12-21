@@ -70,6 +70,25 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
 
 ## 3. Data quality
 
+- [ ] **Statute `kind` on the card** (requested 2026-12-21). Today Acts, Codes, Charters,
+  Rules and Regulations all sit in `statutes` with nothing to tell them apart. Corpus
+  counts by name ending: Act 1,834, Code 492, Rules 276, Charter 221, Regulation(s) 115;
+  90 cases name a regulation.
+  - Add `kind` (act / code / charter / rules / regulation) in
+    `case_cards.statutes_cited`, from the name's ending (`_KIND` already finds it).
+  - Send it in `compact_card`, then let "Statutes in common" split or label them
+    (for example "Acts and Codes" vs "Regulations and Rules").
+  - Rebuild the cards (CARD_VERSION 4), then run `scripts/refresh_demo_cards.py`.
+- [ ] **Regulations cited only by number are missed** (requested 2026-12-21). The statute
+  pattern needs a name ending in "Regulation(s)", so "O. Reg. 194/90", "SOR/2002-227",
+  "Alta Reg 123/2004", "B.C. Reg. …" and "C.R.C., c. …" are never caught. Not yet
+  measured.
+  - First count how many cases cite regulations this way.
+  - Then add a numbered-regulation pass that keys them by citation (e.g.
+    `O. Reg. 194/90|ON`), with the jurisdiction from the prefix.
+  - Also drop the noise entry "Alberta Regulation (AB)" (2 cases): it comes from the
+    citation form "Alberta Regulation 123/2004", not from a name.
+
 - [ ] **Outcome `succeeded` when the government brings the case** (*Canada (AG) v. X*,
   *Minister v. X*): a government win is sometimes filed as `answered`. Hand-check
   accuracy is 71–86% on `succeeded`.
