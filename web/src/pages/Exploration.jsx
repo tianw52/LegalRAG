@@ -9,6 +9,7 @@ import { TAB_LABEL, TABS } from "../lib/tabs.js";
 import OverviewTab from "../tabs/OverviewTab.jsx";
 import RelationsTab from "../tabs/RelationsTab.jsx";
 import OutcomesTab from "../tabs/OutcomesTab.jsx";
+import ProfileTab from "../tabs/ProfileTab.jsx";
 import SourcesTab from "../tabs/SourcesTab.jsx";
 import TimelineTab from "../tabs/TimelineTab.jsx";
 import WhatIfTab from "../tabs/WhatIfTab.jsx";
@@ -19,6 +20,7 @@ const SUGGESTIONS = {
   overview: () => ["Explain the summary simply", "What is still unclear?"],
   whatif: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
   whatiftable: (sel) => SUGGESTIONS.whatif(sel),
+  profile: () => ["Which statutes matter most here?", "Which case do the others rely on?"],
   outcomes: (sel) => (sel ? ["What do these cases have in common?", "Why did the courts decide this way?"] : ["How did the courts usually decide?", "Which outcomes favour the person who brought the case?"]),
   sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
   timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
@@ -110,7 +112,7 @@ export default function Exploration({ run, profile, options, userProvince, rende
     onTrace: run.traceId ? () => setShowTrace(true) : null,
     setAnswer: (factId, value) => updateRun((r) => ({ ...r, answers: { ...r.answers, [factId]: value } })),
     canWiden: !!userProvince,
-    // Case filters and colours shared by Sources, Outcomes and Timeline (lib/cases.js)
+    // Case filters and colours shared by Sources, Case profile, Outcomes and Timeline (lib/cases.js)
     filter: run.filter || {},
     setFilter: (f) => updateRun((r) => ({ ...r, filter: Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) })),
     colorBy: run.colorBy || "jurisdiction",
@@ -139,6 +141,7 @@ export default function Exploration({ run, profile, options, userProvince, rende
             {tab === "whatif" && <WhatIfTab {...shared} />}
             {tab === "whatiftable" && <WhatIfTableTab {...shared} />}
             {tab === "sources" && <SourcesTab {...shared} focusId={focus?.evidence_id} setFocusId={setFocusId} />}
+            {tab === "profile" && <ProfileTab {...shared} />}
             {tab === "outcomes" && <OutcomesTab {...shared} onAsk={() => setChatOpen(true)} />}
             {tab === "timeline" && <TimelineTab {...shared} />}
             {tab === "relations" && <RelationsTab {...shared} />}

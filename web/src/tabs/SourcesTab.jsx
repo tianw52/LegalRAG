@@ -2,9 +2,10 @@
 // docs/case_views_implementation.md step 4).
 //
 //   left    facets (jurisdiction, court level, outcome, type); counts follow the other filters
-//   centre  relevance strip + case table (Relevance, Case, Court and level, Year, Outcome,
-//           Passages; sort by relevance or year from the header), weak cases faded
-//   right   CaseReader: the focused case's card, outcome and full text
+//   centre  relevance strip + case table (Relevance, Case, Court and level, Year, Length,
+//           Outcome, Where the matches are; sort by relevance or year from the header),
+//           weak cases faded
+//   right   CaseReader: the focused case's card, outcome, cites / cited by and full text
 //
 // Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
 // tabs share them.  Relevance = best passage score; bands are the question's own
@@ -15,11 +16,13 @@ import FacetList from "../components/FacetList.jsx";
 import FilterBar from "../components/FilterBar.jsx";
 import Meta from "../components/Meta.jsx";
 import OutcomeChip from "../components/OutcomeChip.jsx";
+import MatchPositions from "../components/charts/MatchPositions.jsx";
 import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
 import { Pending, TabHead } from "../components/primitives.jsx";
 import {
   COURT_LEVELS, FACET_TITLE, caseColor, facetCounts, filterCases, hasOutcomes, runBands, runCases,
 } from "../lib/cases.js";
+import { citationLinks, lengthPos, passagePositions, shortCount } from "../lib/profile.js";
 import { runPassages } from "../lib/stats.js";
 
 const FACETS = ["jurisdiction", "court_level", "outcome", "doc_type"];
@@ -51,6 +54,8 @@ export default function SourcesTab({
   const focusCase = cases.find((c) => c.doc_id === focus?.doc_id);
   const strong = cases.filter((c) => c.band === "strong").length;
   const colorFor = (c) => caseColor(c, colorBy, province);
+  const links = citationLinks(cases); // over the whole question, not the filtered list
+  const openCase = (c) => setFocusId(c.evidence_ids[0]);
 
   return (
     <>
@@ -94,13 +99,15 @@ export default function SourcesTab({
                 <span role="columnheader">Case</span>
                 <span role="columnheader">Court and level</span>
                 <SortHead id="year" label="Year" order={order} setOrder={setOrder} />
+                <span role="columnheader" title="Words, log scale">Length</span>
                 <span role="columnheader">Outcome</span>
-                <span role="columnheader" className="num">Passages</span>
+                <span role="columnheader" title="Each tick is a retrieved passage, from the start (left) to the end (right) of the text">Where it matches</span>
               </div>
               <ul className="case-rows">
                 {shown.map((c) => (
                   <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
-                    color={colorFor(c)} setFocusId={setFocusId} />
+                    color={colorFor(c)} setFocusId={setFocusId} bands={bands}
+                    positions={passagePositions(c, passages)} />
                 ))}
               </ul>
             </div>
@@ -108,7 +115,8 @@ export default function SourcesTab({
         </section>
 
         <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
-          passages={passages.filter((p) => p.doc_id === focus?.doc_id)} />
+          passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
+          links={links} colorFor={colorFor} onOpenCase={openCase} />
       </div>
     </>
   );
@@ -125,8 +133,10 @@ function SortHead({ id, label, order, setOrder }) {
 }
 
 // One table row: relevance (number + bar), case (name + citation), court and level,
-// year, outcome chip, passage count.  The open row lists its passages.
-function CaseRow({ c, on, focusId, color, setFocusId }) {
+// year, length (words + log-scale mini bar, P1), outcome chip, where the passages sit in
+// the text (P2).  The open row lists its passages.
+function CaseRow({ c, on, focusId, color, setFocusId, bands, positions }) {
+  const words = c.card?.word_count;
   const isCase = c.doc_type === "case";
   const level = isCase && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
   return (
@@ -152,8 +162,19 @@ function CaseRow({ c, on, focusId, color, setFocusId }) {
           {level && <span className="small muted clip">{level}</span>}
         </span>
         <span className="mono" role="cell">{c.year || ""}</span>
+        <span className="case-len" role="cell" title={words ? `${words.toLocaleString()} words` : undefined}>
+          {words ? (
+            <>
+              <span className="mono small">{shortCount(words)}</span>
+              <span className="len-bar"><i style={{ width: `${Math.max(4, lengthPos(words) * 100)}%` }} /></span>
+            </>
+          ) : null}
+        </span>
         <span className="case-outcome" role="cell">{c.outcome && <OutcomeChip outcome={c.outcome} compact />}</span>
-        <span className="mono num" role="cell">{c.evidence_ids.length}</span>
+        <span className="case-where" role="cell">
+          {positions.length ? <MatchPositions positions={positions} bands={bands} />
+            : <span className="mono small muted">{c.evidence_ids.length} {c.evidence_ids.length === 1 ? "passage" : "passages"}</span>}
+        </span>
       </button>
       {on && c.evidence_ids.length > 1 && (
         <div className="ev-chips" role="group" aria-label="Passages in this document">

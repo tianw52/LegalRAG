@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bandOf, caseColor, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
+  bandOf, caseColor, colorLegend, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
 } from "./cases.js";
 
 const doc = (id, extra = {}) => ({ doc_id: id, evidence_ids: ["e1"], jurisdiction: "BC", doc_type: "case", ...extra });
@@ -106,4 +106,29 @@ test("segment filters never overlap: unclear excludes unknown outcomes", () => {
   assert.deepEqual(filterCases(cases, segmentFilter("court_level", "appeal", "unknown")).map((x) => x.doc_id), ["u"]);
   assert.deepEqual(filterCases(cases, segmentFilter("outcome", "unknown", "unknown")).map((x) => x.doc_id), ["u"]);
   assert.equal(facetLabel("succeeded", "unknown"), "Outcome unknown");
+});
+
+test("statute, parties and years filters; their chip labels", () => {
+  const cs = runCases(run([
+    doc("a", { year: 1995, card: { statutes: [{ key: "Human Rights Code|ON", label: "Human Rights Code (ON)" }],
+      parties: { first: { type: "individual" }, second: { type: "government" } } } }),
+    doc("b", { year: 2010, card: { statutes: ["Criminal Code"] } }), // pre-v3 card: plain names
+    doc("c", { year: 2003 }),
+  ]));
+  const ids = (f) => filterCases(cs, f).map((c) => c.doc_id);
+  assert.deepEqual(ids({ statute: "Human Rights Code|ON" }), ["a"]);
+  assert.deepEqual(ids({ statute: "Criminal Code" }), ["b"]);
+  assert.deepEqual(ids({ parties: "individual|government" }), ["a"]);
+  assert.deepEqual(ids({ years: "1995-2003" }), ["a", "c"]);
+  assert.deepEqual(ids({ years: "2004-2009" }), []);
+  assert.equal(facetLabel("statute", "Human Rights Code|ON"), "Human Rights Code (ON)");
+  assert.equal(facetLabel("statute", "Criminal Code|federal"), "Criminal Code");
+  assert.equal(facetLabel("parties", "individual|anonymized"), "Individual v. Name withheld");
+  assert.equal(facetLabel("years", "1995-2003"), "1995 to 2003");
+});
+
+test("colorLegend lists only the colours present", () => {
+  const legend = colorLegend(CASES, "jurisdiction", { province: "BC", provinceLabel: "British Columbia" });
+  assert.deepEqual(legend.map((x) => x.label), ["British Columbia", "Federal"]);
+  assert.deepEqual(colorLegend(CASES, "outcome").map((x) => x.key), ["brought", "answered", "unclear"]);
 });

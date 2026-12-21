@@ -8,7 +8,7 @@ import { chatViews } from "./exploration.js";
 
 export const STAGES = [
   { id: "understand", label: "Understanding your question", short: "Understand question", w: 10, expect: 8 },
-  { id: "sources", label: "Finding and ranking sources", short: "Find sources", w: 30, expect: 30, opens: ["sources", "timeline"] },
+  { id: "sources", label: "Finding and ranking sources", short: "Find sources", w: 30, expect: 30, opens: ["sources", "profile", "outcomes", "timeline"] },
   { id: "facts", label: "Writing the fact breakdown", short: "Facts", w: 25, expect: 45, opens: ["whatif", "whatiftable"] },
   { id: "summary", label: "Writing the summary and follow-ups", short: "Summary", w: 15, expect: 45, opens: ["overview"] },
   { id: "relations", label: "Drawing the relation maps", short: "Relations", w: 20, expect: 60, opens: ["relations"] },
@@ -51,6 +51,7 @@ export function runProgress(run, now = Date.now()) {
     ready: {
       overview: true,
       sources: settled("sources"),
+      profile: settled("sources"),
       outcomes: settled("sources"),
       timeline: settled("sources"),
       whatif: settled("facts"),

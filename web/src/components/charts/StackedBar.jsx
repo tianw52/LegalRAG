@@ -15,12 +15,12 @@ export default function StackedBar({ segments, scale, onSegment, selected, heigh
         const title = s.title || `${s.label}: ${s.value}`;
         const text = showCounts ? s.value : null;
         return onSegment ? (
-          <button key={s.key} type="button" className={`stack-seg ${selected === s.key ? "on" : ""}`} style={style}
+          <button key={s.key} type="button" className={`stack-seg seg-${s.key} ${selected === s.key ? "on" : ""}`} style={style}
             title={title} aria-label={title} aria-pressed={selected === s.key} onClick={() => onSegment(s.key)}>
             {text}
           </button>
         ) : (
-          <span key={s.key} className="stack-seg" style={style} title={title}>{text}</span>
+          <span key={s.key} className={`stack-seg seg-${s.key}`} style={style} title={title}>{text}</span>
         );
       })}
     </span>

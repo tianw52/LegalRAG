@@ -64,17 +64,28 @@ def test_generator_passages_round_robin_over_kept_cases():
     assert [e.evidence_id for e in generator_passages(["A"], cases, evidence, limit=10)] == ["e1", "e2", "e4"]
 
 
-def test_compact_card_trims_statutes_and_counts_citations():
+def test_compact_card_ranks_statutes_and_limits_citations_to_the_question():
     card = compact_card({"court_level": "appeal", "statutes": [
         {"name": "A", "mentions": 1}, {"name": "B", "mentions": 9}] + [{"name": f"S{i}", "mentions": 2} for i in range(6)],
-        "cited_cases": ["x", "y"], "outcome": {"group": "sent_back"}})
-    assert card["statutes"][0] == "B" and len(card["statutes"]) == 5
+        "cited_cases": ["x", "y"], "cited_in_corpus": ["D1", "D2"], "outcome": {"group": "sent_back"}},
+        question_ids={"D2", "D3"})
+    assert card["statutes"][0] == {"key": "B", "label": "B"} and len(card["statutes"]) == 8  # all, not top 5
     labelled = compact_card({"statutes": [
-        {"name": "Human Rights Code", "label": "Human Rights Code (ON)", "mentions": 1, "references": 9},
-        {"name": "Criminal Code", "label": "Criminal Code", "mentions": 5, "references": 0}]})
-    assert labelled["statutes"] == ["Human Rights Code (ON)", "Criminal Code"]  # ranked by mentions + references
-    assert card["cited_count"] == 2 and card["outcome"] == {"group": "sent_back"}
-    assert card["registry"] is None
+        {"name": "Human Rights Code", "label": "Human Rights Code (ON)", "key": "Human Rights Code|ON",
+         "mentions": 1, "references": 9},
+        {"name": "Criminal Code", "label": "Criminal Code", "key": "Criminal Code|federal", "mentions": 5, "references": 0}]})
+    assert [s["label"] for s in labelled["statutes"]] == ["Human Rights Code (ON)", "Criminal Code"]  # mentions + references
+    assert labelled["statutes"][0]["key"] == "Human Rights Code|ON"
+    assert card["cited_count"] == 2 and card["cites"] == ["D2"] and labelled["cites"] == []
+    assert card["outcome"] == {"group": "sent_back"} and card["registry"] is None
+    assert "cited_in_corpus" not in card and "cited_cases" not in card
+
+
+def test_load_cards_passes_the_question_ids():
+    def mget(_index, ids, includes):
+        return {"A": {"cited_in_corpus": ["B", "Z"]}, "B": {"cited_in_corpus": ["A"]}}
+    cards = load_cards(SimpleNamespace(mget=mget), "cards", ["A", "B"])
+    assert cards["A"]["cites"] == ["B"] and cards["B"]["cites"] == ["A"]
 
 
 def test_load_cards_missing_index_returns_empty():

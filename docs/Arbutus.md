@@ -126,6 +126,7 @@ What else to do depends on what changed:
 | Front end (`web/`) | `cd ~/LegalRAG/web && npm ci && npm run build && rsync -a --delete dist/ /srv/legalrag-web/` |
 | Python (`legalrag/`), prompts (`legalrag/prompts/*.yaml`), `.env` | `sudo systemctl restart legalrag-api` |
 | Python dependencies (`requirements.txt`) | `~/LegalRAG/.venv/bin/pip install -r requirements.txt`, then restart `legalrag-api` |
+| Card fields the UI reads (`legalrag/explore/cases.py` `compact_card`) | `python scripts/refresh_demo_cards.py` (rewrites the cards inside `data/demos/` from `canlegal-cases`; no LLM, one small mget per demo), then `sudo systemctl restart legalrag-api` |
 | Demo bundles (`data/demos/`) or `explore_examples.yaml` | `sudo systemctl restart legalrag-api` (the example list and the demo trace index are cached in memory). Build the demos on the lab with `python scripts/build_demos.py --force`, commit, then pull. |
 | `Caddyfile` | `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy` |
 | vLLM model or flags | Edit `/etc/systemd/system/vllm.service`, then `sudo systemctl daemon-reload && sudo systemctl restart vllm legalrag-api` |

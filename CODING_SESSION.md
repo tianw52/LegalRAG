@@ -810,8 +810,74 @@ case_jurisdiction)` per document. Each entry is one law:
 - **Index rebuilt:** `canlegal-cases` (1,117 cards, version 3) and snapshot
   `canlegal-cases-v3` in repository `canlegal`
   (`python scripts/build_case_cards.py --index --snapshot canlegal-cases-v3`).
-- **Not done:** the 22 demos in `data/demos/` still embed v2 compact cards (old statute
-  names) until `python scripts/build_demos.py --force` is run (needs the LLM). P4 still
-  needs the full statute list in the compact card (only the top 5 is sent).
+- **Demos rebuilt** on the lab machine (`python scripts/build_demos.py --force`, vLLM
+  Qwen/Qwen3-30B-A3B-GPTQ-Int4): all 22 built 18:36–18:55 UTC, median 52.9 s per run
+  (44–60 s), committed as `ebab023` "Rebuild demos with case cards v3". Checked on Arbutus:
+  every demo holds card_version 3, and all 327 demo cards equal
+  `compact_card()` of the matching card in `data/app/case_cards.jsonl`.
+- **Deployed:** Arbutus pulled `ebab023` at 19:09 UTC; `legalrag-api` restarted at 19:13
+  (`/api/health` ok, 62,942 chunks).
+- **Not done:** P4 still needs the full statute list in the compact card (only the top 5
+  is sent).
 - Tests: 4 new in `tests/ingestion/test_case_cards.py`, 1 in `tests/explore/test_cases.py`.
   `test_metadata_propagated` still fails as before (unrelated).
+
+## 2026-12-21 — Metadata charts P0 to P7: Case profile tab, Timeline scatter, Sources columns
+
+Charts approved on the review page (`docs/proposals/metadata_charts.src.html`). Placement
+decided by the team: P1 to P6 in a new **Case profile** tab, P7 inside the Timeline tab.
+
+### Server: compact card
+- **`cases.compact_card(source, question_ids)`** now sends:
+  - every statute the card keeps (≤15), as `{key, label}`, ranked by mentions +
+    references (was the top 5 labels);
+  - `char_count`, for the passage positions;
+  - `cites`: the card's `cited_in_corpus` limited to this question's doc_ids.
+    `load_cards` passes the ids, so no whole-corpus citation list reaches the UI.
+- **New `scripts/refresh_demo_cards.py`.** Rewrites the cards inside `data/demos/*.json`
+  from `canlegal-cases`, with no LLM: one mget of about 20 ids per demo. All 22 demos
+  refreshed. Citation links within a question: 0 in 6 demos, max 26 (demo 377).
+
+### Web
+- **P0 outcome colours.**
+  - brought `#008C84`, answered `#C27A1A`, partly `#6B4FA0`; unclear neutral `#9C9B94`.
+  - The "Outcome unknown" segment keeps the empty tile, plus an outline.
+  - Validator: all checks pass (worst pair ΔE 12.5 protan, 21.5 normal, all ≥ 3:1).
+  - Count text is ink on teal and amber, white on purple.
+- **New Case profile tab** (`tabs/ProfileTab.jsx`, `lib/profile.js`). It follows the
+  shared filters and "Colour by":
+  - **P1:** length dot strip (log scale, median tick).
+  - **P3:** court ladder (a square per decision; a level click filters).
+  - **P4:** statutes in common (≥ 2 cases, top 8 then "Show all"; a click filters).
+  - **P5 A:** most cited by these results (rows open to the citing cases).
+  - **P6:** first- v. second-named party grid (a cell click filters).
+- **New shared filters** in `lib/cases.js`, shown as chips in every tab:
+  - `statute` (a statute key);
+  - `parties` ("government|individual");
+  - `years` ("1990-2005").
+- **P5 B:** "Cites" / "Cited by" among this question's cases in the case reader. A click
+  moves along the chain.
+- **P2 and the P1 mini bar** in the Sources table. The "Passages" column became "Where it
+  matches", with one tick per passage at `char_start / char_count`, shaded by band. A new
+  Length column shows "6.8k" and a log-scale bar.
+  - Cards without `char_count` (old runs) fall back to the passage count.
+- **P7: the Timeline is now a year × relevance scatter.**
+  - Band lines; weak cases faded; click a dot to select it.
+  - Drag across years to set the `years` filter.
+  - It now follows the shared filters and colours (plan step 7). The jurisdiction lanes
+    are removed.
+- **Checks:**
+  - `npm test`: 16 pass, 8 of them new (`cases.test.js`, new `profile.test.js`).
+  - `pytest tests/explore`: 78 pass.
+  - `npm run build` ok.
+  - Server render of every tab for all 22 demos:
+    - Case profile marks equal `lib/profile.js` under 5 filters, and Sources rows match
+      the same filters;
+    - Timeline dots equal the dated filtered cases;
+    - the reader's cite lists match;
+    - the table has 7 header cells and 7 cells per row;
+    - no dot dividers.
+- **Not done:**
+  - deploy: rsync `web/dist` and restart `legalrag-api`;
+  - a real-browser check (no Chrome on Arbutus);
+  - the non-chart items: self-represented filter, evidence column.

@@ -1,24 +1,56 @@
+// Timeline: relevance over time (P7, docs/proposals/metadata_charts.src.html).
+//
+//   head   oldest, newest, how many since the recent cut-off
+//   main   year × relevance scatter, one dot per case, the question's band lines;
+//          drag across years to filter all views (filter "years"), click a dot to select it
+//   below  the selected case (open its passages in Sources)
+//
+// Follows the shared filters and "Colour by" (run.filter, run.colorBy), like Sources and
+// Outcomes.  Uses the year, not decision_date: exact dates are known for at most 9 cases
+// per question.
 import { useState } from "react";
-import { SourceLinks, TabHead } from "../components/primitives.jsx";
-import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
-import { runDocuments, yearSpan } from "../lib/stats.js";
+import ColorLegend from "../components/ColorLegend.jsx";
+import FilterBar from "../components/FilterBar.jsx";
 import Meta from "../components/Meta.jsx";
+import YearRelevance from "../components/charts/YearRelevance.jsx";
+import { SourceLinks, TabHead } from "../components/primitives.jsx";
+import { caseColor, colorLegend, filterCases, hasOutcomes, runBands, runCases } from "../lib/cases.js";
+import { yearSpan } from "../lib/stats.js";
 
-// Decisions on a year axis, one lane per jurisdiction group; dot size = passages.
-export default function TimelineTab({ run, province, provinceLabel, openEvidence, onLook }) {
-  const docs = runDocuments(run).filter((d) => d.year);
-  const span = yearSpan(docs);
+export default function TimelineTab({
+  run, province, provinceLabel, openEvidence, onLook, filter, setFilter, colorBy, setColorBy,
+}) {
   const [sel, setSel] = useState(null);
+  const all = runCases(run);
+  const opts = { province, provinceLabel };
+  const shown = filterCases(all, filter, opts);
+  const dated = shown.filter((c) => c.year);
+  const span = yearSpan(dated);
+  const bands = runBands(run);
   const topic = run.plan?.topic || "Timeline";
-  if (!span) return <><TabHead title={topic} /><section className="band"><p className="muted">No dated sources yet.</p></section></>;
+  const outcomes = hasOutcomes(all);
+  const colorFor = (c) => caseColor(c, outcomes ? colorBy : "jurisdiction", province);
+  const head = (
+    <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel}
+      colorBy={colorBy} onColorBy={outcomes ? setColorBy : null} />
+  );
 
-  const x = (y) => 3 + ((y - span.min) / Math.max(1, span.max - span.min)) * 94; // % within the lane
-  const lanes = GROUP_ORDER.map((g) => ({ g, docs: docs.filter((d) => jurisdictionGroup(d.jurisdiction, province) === g) }))
-    .filter((l) => l.docs.length);
-  const selDoc = docs.find((d) => d.doc_id === sel);
-  const step = span.max - span.min > 30 ? 10 : span.max - span.min > 10 ? 5 : span.max - span.min > 4 ? 2 : 1;
-  const ticks = [];
-  for (let t = Math.ceil(span.min / step) * step; t <= span.max; t += step) ticks.push(t);
+  if (!span) {
+    return (
+      <>
+        <TabHead title={topic} />
+        {head}
+        <section className="band"><p className="muted">{all.length ? "No dated sources match these filters." : "No dated sources yet."}</p></section>
+      </>
+    );
+  }
+
+  const selDoc = dated.find((c) => c.doc_id === sel);
+  const undated = shown.length - dated.length;
+  function select(c) {
+    setSel(c?.doc_id ?? null);
+    if (c) onLook(c.case_name || c.citation, c.year);
+  }
 
   return (
     <>
@@ -29,60 +61,29 @@ export default function TimelineTab({ run, province, provinceLabel, openEvidence
           <div><dt className="lbl">Since {span.recentFrom}</dt><dd className="disp h-m">{span.recent}/{span.total}</dd></div>
         </dl>
       </TabHead>
-      <section className="lanes-wrap">
-        <div className="lanes">
-          {lanes.map((l) => (
-            <div key={l.g} className="lane">
-              <div className="lane-label">
-                <i className="dot big" style={{ background: GROUP_COLOR[l.g] }} />
-                {groupLabel(l.g, provinceLabel)}
-                <span className="mono small muted">{l.docs.length}</span>
-              </div>
-              <div className="lane-track">
-                {l.docs.map((d) => {
-                  const size = 14 + Math.min(4, d.evidence_ids.length) * 6;
-                  const on = d.doc_id === sel;
-                  return (
-                    <button
-                      key={d.doc_id}
-                      type="button"
-                      className="tl-dot"
-                      title={`${d.year}: ${d.case_name || d.citation}`}
-                      aria-label={`${d.year}: ${d.case_name || d.citation}`}
-                      aria-pressed={on}
-                      onClick={() => {
-                        setSel(on ? null : d.doc_id);
-                        if (!on) onLook(d.case_name || d.citation, d.year);
-                      }}
-                      style={{
-                        left: `${x(d.year)}%`,
-                        width: size,
-                        height: size,
-                        background: GROUP_COLOR[l.g],
-                        borderColor: on ? "var(--ink)" : "var(--paper)",
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-          <div className="lane axis">
-            <div className="lane-label"><span className="lbl">Dot size = passages</span></div>
-            <div className="lane-track ticks">
-              {ticks.map((t) => (
-                <span key={t} style={{ left: `${x(t)}%` }} className="mono small muted">{t}</span>
-              ))}
-            </div>
-          </div>
+      {head}
+      <section className="timeline">
+        <div className="row baseline">
+          <h2 className="lbl grow">Relevance over time</h2>
+          <span className="small muted">Drag across years to filter all views</span>
         </div>
+        <YearRelevance cases={dated} bands={bands} selectedId={sel} colorFor={colorFor}
+          onSelect={select} onYears={(v) => setFilter({ ...filter, years: v })} />
+        <ColorLegend items={colorLegend(dated, outcomes ? colorBy : "jurisdiction", opts)}
+          note={[
+            "Relevance = best passage score (0 to 1)",
+            bands && "dashed lines: this question's strong and related thresholds",
+            undated > 0 && `${undated} without a year not shown`,
+          ].filter(Boolean).join("; ")} />
       </section>
       {selDoc && (
         <section className="selected-doc" aria-live="polite">
-          <span className="disp h-xl" style={{ color: GROUP_COLOR[jurisdictionGroup(selDoc.jurisdiction, province)] }}>{selDoc.year}</span>
+          <span className="disp h-xl" style={{ color: colorFor(selDoc) }}>{selDoc.year}</span>
           <div className="grow">
             <div className="h-doc">{selDoc.case_name || selDoc.citation}</div>
-            <Meta mono className="small muted" items={[selDoc.citation, selDoc.court]} />
+            <Meta mono className="small muted" items={[
+              selDoc.citation, selDoc.court, selDoc.relevance != null && `relevance ${selDoc.relevance.toFixed(2)}`,
+            ]} />
           </div>
           <SourceLinks ids={selDoc.evidence_ids} onOpen={openEvidence} />
           <button type="button" className="btn primary small" onClick={() => openEvidence(selDoc.evidence_ids[0])}>Read passages</button>

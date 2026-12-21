@@ -8,6 +8,9 @@
 // runCases() fills safe defaults so every tab still renders.
 //
 // Filters are one value per facet: {jurisdiction: "local", court_level: "appeal", …}.
+// Three filters come from Case profile and Timeline charts rather than the facet lists:
+// statute (a statute key, "Human Rights Code|ON"), parties ("government|individual",
+// first-named v. second-named party type) and years ("1990-2005", inclusive).
 // Design: docs/case_views_implementation.md §5–§7.
 import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, groupLabel, jurisdictionGroup } from "./jurisdiction.js";
 import { runDocuments } from "./stats.js";
@@ -28,11 +31,12 @@ export const OUTCOME_GROUPS = [
   { key: "unknown", label: "Unknown" },
 ];
 
-// Who the result favours, relative to the side that brought the case.  The only outcome colours.
+// Who the result favours, relative to the side that brought the case.  The only outcome colours
+// (theme.css --won-*); fg = count text on the colour (ink ≥ 4.5:1 on teal and amber, white on purple).
 export const SUCCEEDED = [
-  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)", fg: "var(--white)" },
+  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)" },
   { key: "answered", label: "Side that answered it", color: "var(--won-answered)" },
-  { key: "partly", label: "Partly both", color: "var(--won-partly)" },
+  { key: "partly", label: "Partly both", color: "var(--won-partly)", fg: "var(--white)" },
   { key: "unclear", label: "Unclear", color: "var(--won-unclear)" },
 ];
 
@@ -44,6 +48,14 @@ export const COURT_LEVELS = [
   { key: "tribunal", label: "Tribunals" },
   { key: "other", label: "Other" },
   { key: "unknown", label: "Unknown" },
+];
+
+// Party types of the case name (legalrag/ingestion/case_cards.py party_type), grid order.
+export const PARTY_TYPES = [
+  { key: "individual", label: "Individual" },
+  { key: "government", label: "Government" },
+  { key: "organization", label: "Organization" },
+  { key: "anonymized", label: "Name withheld" },
 ];
 
 export const DOC_TYPES = [
@@ -80,10 +92,38 @@ const FACETS = {
   band: (c) => c.band,
   doc_type: (c) => c.doc_type,
   decade: (c) => (c.year ? Math.floor(c.year / 10) * 10 : null),
+  parties: (c) => partyPair(c),
+};
+
+// Filters that aren't "facet value equals": a case names many statutes; years is a range.
+const MATCH = {
+  statute: (c, v) => statutesOf(c).some((s) => s.key === v),
+  years: (c, v) => {
+    const [from, to] = String(v).split("-").map(Number);
+    return c.year != null && c.year >= from && c.year <= to;
+  },
 };
 
 export function facetValue(c, key, province) {
-  return FACETS[key](c, province);
+  return FACETS[key] ? FACETS[key](c, province) : null;
+}
+
+// Statutes a case names, most cited first, as [{key, label}].  Cards before v3 sent
+// plain names (the top 5); they become their own key.
+export function statutesOf(c) {
+  return (c.card?.statutes || []).map((s) => (typeof s === "string" ? { key: s, label: s } : s));
+}
+
+// "government|individual": first-named v. second-named party type; null without a "v.".
+export function partyPair(c) {
+  const p = c.card?.parties;
+  return p?.first?.type && p?.second?.type ? `${p.first.type}|${p.second.type}` : null;
+}
+
+// Display name of a statute key, same rule as case_cards.py statute_label().
+export function statuteLabel(key) {
+  const [name, j] = String(key).split("|");
+  return j && j !== "federal" && j !== "?" ? `${name} (${j})` : name;
 }
 
 // Display label of a facet value ("Appeal courts", "Sent back", "Saskatchewan", …).
@@ -96,6 +136,9 @@ export function facetLabel(key, value, provinceLabel) {
     band: (v) => labelOf(BANDS)[v],
     doc_type: (v) => labelOf(DOC_TYPES)[v],
     decade: (v) => `${v}s`,
+    statute: statuteLabel,
+    parties: (v) => String(v).split("|").map((t) => labelOf(PARTY_TYPES)[t] || t).join(" v. "),
+    years: (v) => String(v).replace("-", " to "),
   };
   return labels[key]?.(value) ?? String(value);
 }
@@ -108,12 +151,15 @@ export const FACET_TITLE = {
   band: "Relevance",
   doc_type: "Type",
   decade: "Decade",
+  statute: "Statute",
+  parties: "Parties",
+  years: "Years",
 };
 
 // Cases matching every active filter; `skip` ignores one facet (so its own counts stay visible).
 export function filterCases(cases, filter = {}, { province, skip } = {}) {
   const active = Object.entries(filter).filter(([k, v]) => k !== skip && v != null);
-  return cases.filter((c) => active.every(([k, v]) => facetValue(c, k, province) === v));
+  return cases.filter((c) => active.every(([k, v]) => (MATCH[k] ? MATCH[k](c, v) : facetValue(c, k, province) === v)));
 }
 
 // [{value, label, count, color?}] for one facet, counted under the other filters, in display order.
@@ -174,6 +220,17 @@ export function caseColor(c, colorBy, province) {
     return c.outcome ? SUCCEEDED_COLOR[c.outcome.succeeded] || SUCCEEDED_COLOR.unclear : "var(--won-unclear)";
   }
   return GROUP_COLOR[jurisdictionGroup(c.jurisdiction, province)];
+}
+
+// Legend of caseColor() for these cases: only the colours that appear, in display order.
+export function colorLegend(cases, colorBy, { province, provinceLabel } = {}) {
+  if (colorBy === "outcome") {
+    const present = new Set(cases.map((c) => c.outcome?.succeeded || "unclear"));
+    return SUCCEEDED.filter((s) => present.has(s.key)).map(({ key, label, color }) => ({ key, label, color }));
+  }
+  const present = new Set(cases.map((c) => jurisdictionGroup(c.jurisdiction, province)));
+  return GROUP_ORDER.filter((g) => present.has(g))
+    .map((g) => ({ key: g, label: groupLabel(g, provinceLabel) || GROUP_LABEL[g], color: GROUP_COLOR[g] }));
 }
 
 // Chip text: the court's own words, else the group; null when there is no outcome data.

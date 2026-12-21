@@ -245,7 +245,7 @@ formulate (LLM, formulator.yaml) → OpenSearchRetriever (kNN, profile jurisdict
 | `legalrag/ingestion/canlegal_loader.py` | `CanLegalRAGBenchLoader` + jurisdiction tagging (`canlegal_courts.yaml`) |
 | `legalrag/ingestion/case_cards.py` | Deterministic per-document case cards (court level, parties, header fields, cited cases/statutes, …); built by `scripts/build_case_cards.py` → `data/app/case_cards.jsonl` + index `canlegal-cases`. Statutes take two passes: `StatuteLexicon.build()` over the corpus, then per case (jurisdiction, "the Act" references); CARD_VERSION 3 |
 | `legalrag/ingestion/case_outcomes.py` | LLM case outcome (group, succeeded, ruling, verified quote), run once by `scripts/build_case_outcomes.py` → `data/app/case_outcomes.jsonl`; merged into the cards (CARD_VERSION 2) |
-| `legalrag/explore/cases.py` | Cases per question: dedup (≤3 chunks/case), MaxP relevance, per-question bands (μ, μ+σ), generator passages, case cards via mget |
+| `legalrag/explore/cases.py` | Cases per question: dedup (≤3 chunks/case), MaxP relevance, per-question bands (μ, μ+σ), generator passages, compact case cards via mget (all statutes with keys, `cites` limited to the question's cases) |
 | `legalrag/explore/judge.py` | Case judge: LLM rerank of every case (one parallel call each), keeps 10–20 for the views (drops `not_relevant`); falls back to rerank order |
 | `legalrag/utils/llm_agent.py` | `build_agent()` / `THINKING_OFF`: structured-output pydantic-ai agents shared by the explore app and ingestion |
 | `scripts/eval_retrieval.py` | Offline comparison of index + embedder (+ reranker) setups on the benchmark questions (doc-level recall/MRR); the only reader of benchmark labels |
@@ -378,7 +378,9 @@ dataset's benchmark labels (`is_ground_truth`, `ground_truth_query_ids`) into an
 - **Benchmark examples are precomputed**: the Home page's questions come from
   `legalrag/prompts/explore_examples.yaml` (2 local + 2 federal per province) and replay
   `data/demos/<query_id>.json`. Rebuild after prompt/model changes:
-  `python scripts/build_demos.py --force` (needs the LLM). Quote province keys in that YAML.
+  `python scripts/build_demos.py --force` (needs the LLM). After a change to the card
+  fields only (`cases.compact_card`), `python scripts/refresh_demo_cards.py` rewrites the
+  demos' cards from the cards index without the LLM. Quote province keys in that YAML.
 
 - **Date range filtering is a placeholder**: `date_from`/`date_to` are extracted by the
   formulator but not yet applied as OpenSearch range filters in the retriever.

@@ -37,10 +37,9 @@ Band = Literal["strong", "related", "weak"]
 
 # Card fields the app reads (legalrag/ingestion/case_cards.py); the rest stays in the index.
 CARD_FIELDS = [
-    "court_level", "outcome", "parties", "word_count", "decision_date", "registry",
-    "statutes", "cited_cases", "self_represented", "disposition_hint", "card_version",
+    "court_level", "outcome", "parties", "word_count", "char_count", "decision_date", "registry",
+    "statutes", "cited_cases", "cited_in_corpus", "self_represented", "disposition_hint", "card_version",
 ]
-TOP_STATUTES = 5
 
 
 def dedup_chunks(ranked: Sequence[RetrievedChunk], per_case: int) -> list[RetrievedChunk]:
@@ -123,13 +122,23 @@ def generator_passages(
     return out
 
 
-def compact_card(source: dict[str, Any]) -> dict[str, Any]:
-    """The card fields the UI uses, trimmed (top statutes by mentions, cited-case count)."""
-    card = {k: source.get(k) for k in CARD_FIELDS if k not in ("statutes", "cited_cases")}
+def compact_card(source: dict[str, Any], question_ids: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
+    """The card fields the UI uses, trimmed.
+
+    * ``statutes``: every statute the card keeps (≤15), ranked by mentions +
+      references, as ``{"key", "label"}``; the key ("name|jurisdiction") is what
+      the Case profile's "statutes in common" chart counts and filters on.
+    * ``cited_count``: neutral citations found in the text.
+    * ``cites``: doc_ids of *this question's* cases the card cites (the corpus
+      links limited to ``question_ids``), for the "most cited" list and the
+      reader's cites / cited-by panel.
+    """
+    card = {k: source.get(k) for k in CARD_FIELDS if k not in ("statutes", "cited_cases", "cited_in_corpus")}
     statutes = sorted(source.get("statutes") or [],
                       key=lambda s: -((s.get("mentions") or 0) + (s.get("references") or 0)))
-    card["statutes"] = [s.get("label") or s["name"] for s in statutes[:TOP_STATUTES]]  # label: "Human Rights Code (ON)"
+    card["statutes"] = [{"key": s.get("key") or s["name"], "label": s.get("label") or s["name"]} for s in statutes]
     card["cited_count"] = len(source.get("cited_cases") or [])
+    card["cites"] = [d for d in source.get("cited_in_corpus") or [] if d in question_ids]
     return card
 
 
@@ -147,4 +156,5 @@ def load_cards(client: OpenSearchClient, index: str, doc_ids: Sequence[str]) -> 
             _missing_warned.add(index)
             logger.warning("Case cards unavailable (index '%s': %s); views show no card data.", index, exc)
         return {}
-    return {doc_id: compact_card(src) for doc_id, src in found.items()}
+    ids = frozenset(doc_ids)
+    return {doc_id: compact_card(src, ids) for doc_id, src in found.items()}

@@ -29,9 +29,10 @@ src/
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
     WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
-    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header), CaseReader
+    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header; length bar, where the matches are), CaseReader
+    ProfileTab.jsx       case profile: length, court ladder, statutes in common, most cited, who against whom (filters and colours shared)
     OutcomesTab.jsx      how the courts decided: bars per outcome group / court level / jurisdiction / decade, segments = who succeeded; click a segment → its cases, filter Sources, ask
-    TimelineTab.jsx      lanes per jurisdiction group on a year axis
+    TimelineTab.jsx      relevance over time: year × relevance scatter with band lines; drag across years to filter
     RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
   components/            reusable UI
     AppHeader.jsx        top bar; ProfileControls (province pill + account menu)
@@ -42,13 +43,22 @@ src/
     HighlightedText.jsx  document text with passages marked by char offsets (shaded by band) + decision quote; minimap marks
     DemoViz.jsx          wrapper around the Demo renderers (window.VizRenderers)
     TracePanel.jsx       "Under the hood" drawer (GET /api/traces/{id})
-    CaseReader.jsx       Sources' right column: outcome, case card, full text shaded by band, jump to the decision
+    CaseReader.jsx       Sources' right column: outcome, case card, cites / cited by among the results, full text shaded by band, jump to the decision
     Meta.jsx             metadata row (court, year, citation, …) spaced by CSS gap; no dot dividers
     OutcomeChip.jsx      a case's outcome: the court's words, coloured by who succeeded
     FilterBar.jsx        active case filters as removable chips + "Colour by" switch
     FacetList.jsx        one facet as clickable count bars (select / clear)
+    ColorLegend.jsx      legend of the shared "Colour by", only the colours present
     charts/StackedBar.jsx     bar split into segments by count, n shown, clickable segments
     charts/RelevanceStrip.jsx one tick per case (height = relevance), band lines, weak faded
+    charts/MatchPositions.jsx where a case's passages sit in its text, ticks shaded by band (Sources table)
+    charts/LengthStrip.jsx    dot per case on a log scale of words, median tick
+    charts/CourtLadder.jsx    court levels in hierarchy order, a square per decision
+    charts/StatuteBars.jsx    statutes named by ≥ 2 cases, ranked bars, click to filter
+    charts/MostCited.jsx      cases cited by the others, ranked, rows open to the citing cases; CaseLink
+    charts/PartyGrid.jsx      first- v. second-named party type, 4 × 4 counts, click to filter
+    charts/YearRelevance.jsx  year × relevance scatter with a drag-to-filter year brush
+    charts/useWidth.js        element width via ResizeObserver, for SVG charts drawn at real size
   lib/                   framework-free logic
     useExplorations.js   hook: runs, active run, explore() streaming, openDemo(), updateRun()
     exploration.js       run state + applyEvent() reducer (with arrival times) + demoRun() replay
@@ -56,7 +66,8 @@ src/
     facts.js             fact statuses + answers ↔ What-if toggles
     tabs.js              tab ids and labels
     stats.js             derived numbers (documents, group counts, year span, tab counts)
-    cases.js             cases of a run + facets, filters, counts, colours, outcome labels (cases.test.js)
+    cases.js             cases of a run + facets, filters (incl. statute, parties, years), counts, colours, legends, outcome labels (cases.test.js)
+    profile.js           data for the Case profile charts, citation links, passage positions (profile.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout
     selection.js         selection model for diagram items
     storage.js           localStorage wrappers that never throw
