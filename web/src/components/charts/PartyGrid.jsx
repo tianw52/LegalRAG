@@ -10,7 +10,7 @@ export default function PartyGrid({ grid, selected, onPair }) {
     <div className="party-grid" role="table" aria-label="First-named party by second-named party, number of cases">
       <div role="row" className="party-grid-row">
         <span role="columnheader" className="lbl party-corner">First v. second</span>
-        {types.map((t) => <span key={t.key} role="columnheader" className="lbl party-col">{t.label}</span>)}
+        {types.map((t) => <span key={t.key} role="columnheader" className="party-col">{t.label}</span>)}
       </div>
       {types.map((a) => (
         <div key={a.key} role="row" className="party-grid-row">

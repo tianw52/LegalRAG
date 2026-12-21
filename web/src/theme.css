@@ -695,12 +695,14 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 .cited-list { list-style: none; margin: 0 0 10px 1.5em; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .case-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; background: none; border: 0; padding: 4px 0; text-align: left; min-height: 32px; font-size: 14px; }
 .case-link:hover .case-link-name { text-decoration: underline; text-underline-offset: 3px; }
-/* P6: party-type grid */
-.party-grid { display: flex; flex-direction: column; gap: 3px; }
-.party-grid-row { display: grid; grid-template-columns: 8.5em repeat(4, minmax(0, 1fr)); gap: 3px; align-items: center; }
-.party-col { text-align: center; font-size: 10px; letter-spacing: .04em; }
-.party-corner { font-size: 10px; letter-spacing: .04em; }
-.party-cell { aspect-ratio: 2 / 1; min-height: 32px; border: 0; border-radius: 3px; background: var(--tile-empty); font-size: 14px; }
+/* P6: party-type grid.  Fixed-height cells and capped columns, so the 4 × 4 grid stays
+   compact however wide the panel is (cells used to grow with an aspect ratio). */
+.party-grid { display: flex; flex-direction: column; gap: 3px; width: fit-content; max-width: 100%; }
+.party-grid-row { display: grid; grid-template-columns: 8.5em repeat(4, minmax(44px, 88px)); gap: 3px; align-items: end; }
+.party-col { text-align: center; font-size: 12px; line-height: 1.2; color: var(--muted); padding-bottom: 4px; overflow-wrap: anywhere; }
+.party-corner { font-size: 10px; letter-spacing: .04em; padding-bottom: 4px; }
+.party-rowhead { align-self: center; line-height: 1.2; }
+.party-cell { height: 36px; border: 0; border-radius: 3px; background: var(--tile-empty); font-size: 14px; padding: 0; }
 .party-cell:disabled { opacity: 1; }
 .party-cell:not(:disabled):hover, .party-cell.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* P5 B: cites / cited by in the case reader */
@@ -711,5 +713,6 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 @media (max-width: 720px) {
   .profile-panel { border-right: 0; }
   .rank-row { grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 2.5em; }
-  .party-grid-row { grid-template-columns: 6.5em repeat(4, minmax(0, 1fr)); }
+  .party-grid-row { grid-template-columns: 6.5em repeat(4, minmax(40px, 1fr)); }
+  .party-grid { width: 100%; }
 }
