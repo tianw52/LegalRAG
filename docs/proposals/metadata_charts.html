@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Case metadata charts</title>
-<meta name="claude:search" content="A review page proposing chart designs for legal case metadata in an exploration app: document length, where matching passages sit, court level, shared statutes, citations between cases, party types and relevance over time. Each proposal shows a working example chart drawn from one real example question, with its encoding, colours, placement and the alternatives it rejects. Also proposes a corrected, colour-blind-safe outcome palette.">
+<meta name="claude:search" content="A review page proposing chart designs for legal case metadata in an exploration app: document length, where matching passages sit, court level, shared statutes, citations between cases (ranked list, reader panel or lines of authority), party types and relevance over time. Each proposal shows a working example chart drawn from one real example question, with its encoding, colours, placement and the alternatives it rejects. Also proposes a corrected, colour-blind-safe outcome palette.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -71,6 +71,25 @@ svg text{fill:var(--muted);font:12.5px "IBM Plex Mono",monospace}
 .verdict{font-size:13.5px;font-family:"IBM Plex Mono",monospace}
 .no{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .no div{background:var(--panel);border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px}
+details.cr{border-bottom:1px solid var(--line)}
+details.cr summary{list-style:none;cursor:pointer;padding:6px 0}
+details.cr summary::-webkit-details-marker{display:none}
+details.cr summary .nm::before{content:"+ ";color:var(--muted)}
+details.cr[open] summary .nm::before{content:"− "}
+details.cr ul{margin:0 0 8px 1.2em;padding:0;list-style:none;font-size:13.5px;display:flex;flex-direction:column;gap:3px}
+.dotj{display:inline-block;width:9px;height:9px;border-radius:999px;margin-right:6px;vertical-align:0}
+.ego{display:flex;flex-direction:column;gap:12px}
+.ego-head{border-bottom:1px solid var(--ink);padding-bottom:8px}
+.ego-head strong{font-size:18px;font-stretch:80%}
+.ego-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:520px){.ego-cols{grid-template-columns:minmax(0,1fr)}}
+.ego h4{margin:0 0 6px;font-size:13px;font-weight:500;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.ego button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 2px;min-height:44px;font:inherit;color:var(--ink);cursor:pointer}
+.ego button:hover,.ego button:focus-visible{background:var(--hover)}
+.ego .meta{display:block;font-size:12.5px;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.ego .none{font-size:13.5px;color:var(--muted)}
+.lineage{display:flex;flex-direction:column;gap:16px}
+.lineage h4{margin:0;font-size:13px;font-weight:500;color:var(--muted);font-family:"IBM Plex Mono",monospace}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:4px;max-width:280px;opacity:0;transition:opacity .1s;z-index:9}
 [data-tip]{cursor:default}
 [data-tip]:hover{outline:2px solid var(--accent);outline-offset:1px}
@@ -210,22 +229,59 @@ svg text{fill:var(--muted);font:12.5px "IBM Plex Mono",monospace}
 <section class="band" id="citations">
   <div class="wrap">
     <h2>P5. Which retrieved cases cite each other</h2>
+    <p>Three options. A citation link here means one retrieved case names another retrieved case's neutral citation (<span class="mono">cited_in_corpus</span>, rule-based). Across the 22 examples, usually 2 to 9 of a question's cases are linked, in 1 to 3 groups, and no case is cited by more than 7 of the others; 6 questions have no link, and then all three options hide.</p>
+
     <div class="prop">
       <figure class="fig" style="margin:0">
-        <svg id="c-arcs" height="230" role="img" aria-label="Arc diagram of citations between retrieved cases, placed by year"></svg>
-        <div class="legend" id="lg-arcs"></div>
-        <figcaption>Each dot is a source at its year; an arc joins a case to an earlier case it cites. Bigger dots are cited more by the others.</figcaption>
+        <h3>A. Most cited by these results</h3>
+        <div class="rows" id="c-cited"></div>
+        <figcaption>Cases cited by at least one other retrieved case, ranked by how many cite them. Open a row to see which.</figcaption>
       </figure>
       <div class="spec">
-        <p><span class="tag">Maybe</span>Answers "which case is the leading authority the others build on?"</p>
+        <p><span class="tag rec">Recommend</span>Answers "which case is the leading authority the others rely on?" in one glance.</p>
         <dl>
-          <dt>Data</dt><dd><span class="mono">cited_in_corpus</span> limited to this question's cases, rule-based</dd>
-          <dt>Chart</dt><dd>Arc diagram on a year axis</dd>
-          <dt>Colour</dt><dd>The shared "Colour by"</dd>
-          <dt>Where</dt><dd>Case profile panel, shown only when there is a link</dd>
-          <dt>Click</dt><dd>A dot opens the case; hover lights its arcs</dd>
+          <dt>Chart</dt><dd>Ranked bars, count of citing cases, expandable rows</dd>
+          <dt>Colour</dt><dd>One ink colour (it's a count); the dot before each name follows "Colour by"</dd>
+          <dt>Where</dt><dd>Case profile panel, and Overview next to the top cases</dd>
+          <dt>Click</dt><dd>A name opens the case in the reader</dd>
         </dl>
-        <p class="why">Fixed positions (time) instead of a force-directed network, which moves on every load and gives positions no meaning. Caveat: 6 of the 22 example questions have no link at all, and the median is 3.5, so this often hides.</p>
+      </div>
+    </div>
+
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <h3>B. Cites and cited by, in the case reader</h3>
+        <div id="c-ego"></div>
+        <figcaption>What the reader would show for the open case. Click any case to move along the chain (this example starts at the most cited case).</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag rec">Recommend</span>Answers "what does this case build on, and who followed it?" while reading it.</p>
+        <dl>
+          <dt>Chart</dt><dd>Two short lists, no drawing</dd>
+          <dt>Colour</dt><dd>Dot per case follows "Colour by"</dd>
+          <dt>Where</dt><dd>The case card box in the Sources reader</dd>
+          <dt>Click</dt><dd>Opens that case in the reader</dd>
+        </dl>
+        <p class="why">Pairs with A: A finds the authority, B walks its chain one case at a time.</p>
+      </div>
+    </div>
+
+    <div class="prop">
+      <figure class="fig" style="margin:0">
+        <h3>C. Lines of authority</h3>
+        <div id="c-lineage"></div>
+        <div class="legend" id="lg-lineage"></div>
+        <figcaption>Each group of connected cases on its own timeline: cases placed by year, each arrow pointing from a case to the earlier case it cites. Unlinked cases are left out.</figcaption>
+      </figure>
+      <div class="spec">
+        <p><span class="tag">Maybe</span>Shows the story of how the law developed: a decision, then the cases that followed and applied it.</p>
+        <dl>
+          <dt>Chart</dt><dd>One small directed timeline per connected group</dd>
+          <dt>Colour</dt><dd>The shared "Colour by"</dd>
+          <dt>Where</dt><dd>Case profile panel, or the Timeline tab</dd>
+          <dt>Click</dt><dd>A case opens it; hover lights its arrows</dd>
+        </dl>
+        <p class="why">Readable because groups are small, but the densest example question has a 14-case group, which would need a cap (most cited first) or a "show all".</p>
       </div>
     </div>
   </div>
@@ -407,44 +463,97 @@ function drawStatutes() {
       <span class="n">${n}</span></div>`).join("");
 }
 
-// P5 arc diagram
-function drawArcs() {
-  const svg = document.getElementById("c-arcs");
-  const W = svg.clientWidth, H = 230, pad = 24, base = 190;
-  svg.innerHTML = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const years = cases.map((c) => c.year);
-  const y0 = Math.min(...years) - 1, y1 = Math.max(...years) + 1;
-  const xs = new Map();
-  const byYear = new Map();
-  const x = (y) => pad + ((y - y0) / (y1 - y0)) * (W - 2 * pad);
-  for (const c of [...cases].sort((a, b) => a.year - b.year)) {
-    const k = byYear.get(c.year) || 0; byYear.set(c.year, k + 1);
-    xs.set(c.id, x(c.year) + k * 7);
-  }
-  const citedBy = new Map();
-  for (const c of cases) for (const t of c.cites) citedBy.set(t, (citedBy.get(t) || 0) + 1);
-  el("line", { x1: pad, x2: W - pad, y1: base + 10, y2: base + 10, class: "axis" }, svg);
-  const span = y1 - y0, step = span > 30 ? 10 : 5;
-  for (let y = Math.ceil(y0 / step) * step; y <= y1; y += step) {
-    el("line", { x1: x(y), x2: x(y), y1: base + 10, y2: base + 14, class: "axis" }, svg);
-    txt(svg, x(y), base + 28, y);
-  }
-  const arcs = el("g", {}, svg);
-  for (const c of cases) for (const t of c.cites) {
-    if (!xs.has(t)) continue;
-    const a = xs.get(c.id), b = xs.get(t), r = Math.abs(a - b) / 2;
-    el("path", { d: `M ${a} ${base} A ${r} ${Math.min(r, base - 10)} 0 0 1 ${b} ${base}`, fill: "none", stroke: "var(--muted)", "stroke-width": 1.5, "data-from": c.id, "data-to": t, opacity: 0.7 }, arcs);
-  }
-  for (const c of cases) {
-    const n = citedBy.get(c.id) || 0;
-    const dot = el("circle", { cx: xs.get(c.id), cy: base, r: 4 + Math.sqrt(n) * 3, fill: J[c.j], stroke: "var(--panel)", "stroke-width": 1.5, "data-tip": `${tipOf(c)}: cited by ${n} of these cases`, tabindex: "0" }, svg);
-    dot.addEventListener("pointerenter", () => arcs.querySelectorAll("path").forEach((p) => {
-      const on = p.dataset.from === c.id || p.dataset.to === c.id;
-      p.setAttribute("stroke", on ? "var(--accent)" : "var(--muted)"); p.setAttribute("opacity", on ? 1 : 0.25);
-    }));
-    dot.addEventListener("pointerleave", () => arcs.querySelectorAll("path").forEach((p) => { p.setAttribute("stroke", "var(--muted)"); p.setAttribute("opacity", 0.7); }));
-  }
-  legendJ("lg-arcs", cases);
+// P5: citation links within this question's cases
+const byId = new Map(cases.map((c) => [c.id, c]));
+const links = cases.flatMap((c) => c.cites.filter((t) => byId.has(t)).map((t) => [c.id, t])); // [citing, cited]
+const citersOf = (id) => links.filter(([, t]) => t === id).map(([f]) => byId.get(f)).sort((a, b) => b.year - a.year);
+const citedBy = (id) => links.filter(([f]) => f === id).map(([, t]) => byId.get(t)).sort((a, b) => b.year - a.year);
+const dotj = (c) => `<i class="dotj" style="background:${J[c.j]}"></i>`;
+const short = (c, n = 26) => (c.name.length > n ? `${c.name.slice(0, n - 1)}…` : c.name);
+
+// A: most cited by these results
+function drawCited() {
+  const ranked = cases.map((c) => ({ c, by: citersOf(c.id) })).filter((x) => x.by.length).sort((a, b) => b.by.length - a.by.length || b.c.rel - a.c.rel);
+  const max = ranked[0]?.by.length || 1;
+  document.getElementById("c-cited").innerHTML = ranked.map(({ c, by }) => `
+    <details class="cr"><summary class="row"><span class="nm" title="${esc(c.name)}">${dotj(c)}${esc(c.name)}</span>
+      <span><div class="bar" data-tip="${esc(tipOf(c))}: cited by ${by.length} of these ${cases.length}" style="width:${(by.length / max) * 100}%"></div></span>
+      <span class="n">${by.length}</span></summary>
+      <ul>${by.map((x) => `<li>${dotj(x)}${esc(x.name)} <span class="muted mono">${esc(x.cit)}</span></li>`).join("")}</ul></details>`).join("");
+}
+
+// B: cites / cited by for one open case
+function drawEgo(id) {
+  const c = byId.get(id);
+  const item = (x) => `<button type="button" data-go="${esc(x.id)}">${dotj(x)}${esc(x.name)}<span class="meta">${esc(x.cit)}, ${x.year}</span></button>`;
+  const cites = citedBy(id), by = citersOf(id);
+  const box = document.getElementById("c-ego");
+  box.innerHTML = `<div class="ego"><div class="ego-head"><span class="small muted">Open case</span><br><strong>${dotj(c)}${esc(c.name)}</strong> <span class="muted mono small">${esc(c.cit)}</span></div>
+    <div class="ego-cols"><div><h4>Cites ${cites.length} of these results</h4>${cites.map(item).join("") || '<p class="none">None</p>'}</div>
+    <div><h4>Cited by ${by.length} of these results</h4>${by.map(item).join("") || '<p class="none">None</p>'}</div></div></div>`;
+  box.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => drawEgo(b.dataset.go)));
+}
+
+// C: lines of authority, one timeline per connected group
+function drawLineage() {
+  const host = document.getElementById("c-lineage");
+  const W = host.clientWidth || 600;
+  const par = new Map();
+  const find = (x) => { while (par.get(x) !== x) x = par.get(x); return x; };
+  for (const [a, b] of links) { if (!par.has(a)) par.set(a, a); if (!par.has(b)) par.set(b, b); par.set(find(a), find(b)); }
+  const groups = new Map();
+  for (const id of par.keys()) { const r = find(id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(byId.get(id)); }
+  const list = [...groups.values()].sort((a, b) => b.length - a.length);
+  host.innerHTML = '<div class="lineage"></div>';
+  const wrap = host.firstChild;
+  list.forEach((g, gi) => {
+    const sec = document.createElement("div");
+    const h = document.createElement("h4");
+    h.textContent = list.length > 1 ? `Group ${gi + 1}: ${g.length} cases` : `${g.length} linked cases`;
+    sec.appendChild(h);
+    const svg = document.createElementNS(NS, "svg");
+    sec.appendChild(svg); wrap.appendChild(sec);
+    const pad = 12, labelW = 150, laneH = 34, top = 8;
+    const ys = g.map((c) => c.year), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const x = (yr) => pad + (y1 === y0 ? 0.5 : (yr - y0) / (y1 - y0)) * (W - pad * 2 - labelW);
+    // lanes: place cases left to right, first lane where the previous label has ended
+    const lanes = []; const pos = new Map();
+    for (const c of [...g].sort((a, b) => a.year - b.year || b.rel - a.rel)) {
+      const cx = x(c.year);
+      let lane = lanes.findIndex((end) => end < cx - 6);
+      if (lane < 0) { lane = lanes.length; lanes.push(0); }
+      lanes[lane] = cx + labelW;
+      pos.set(c.id, { x: cx, y: top + lane * laneH + 10 });
+    }
+    const H = top + lanes.length * laneH + 22;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${g.length} linked cases on a timeline`);
+    const defs = el("defs", {}, svg);
+    const mk = el("marker", { id: `ah${gi}`, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0 0 L8 4 L0 8 z", fill: "var(--muted)" }, mk);
+    el("line", { x1: pad, x2: W - pad, y1: H - 18, y2: H - 18, class: "axis" }, svg);
+    txt(svg, x(y0), H - 4, y0, "start"); if (y1 !== y0) txt(svg, x(y1), H - 4, y1, "end");
+    const edges = el("g", {}, svg);
+    for (const [f, t] of links) {
+      if (!pos.has(f) || !pos.has(t)) continue;
+      const a = pos.get(f), b = pos.get(t);
+      const dx = (b.x - a.x) * 0.45;
+      el("path", { d: `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x + 6} ${b.y}`, fill: "none", stroke: "var(--muted)", "stroke-width": 1.4, "marker-end": `url(#ah${gi})`, "data-f": f, "data-t": t, opacity: 0.75 }, edges);
+    }
+    for (const c of g) {
+      const p = pos.get(c.id);
+      const node = el("g", { tabindex: "0", "data-tip": `${tipOf(c)}: cites ${citedBy(c.id).length}, cited by ${citersOf(c.id).length} of these` }, svg);
+      el("circle", { cx: p.x, cy: p.y, r: 6, fill: J[c.j], stroke: "var(--panel)", "stroke-width": 1.5 }, node);
+      const t = txt(node, p.x + 10, p.y + 4, `${short(c, 20)} ${c.year}`, "start");
+      t.setAttribute("style", "fill:var(--ink)");
+      node.addEventListener("pointerenter", () => edges.querySelectorAll("path").forEach((e) => {
+        const on = e.dataset.f === c.id || e.dataset.t === c.id;
+        e.setAttribute("stroke", on ? "var(--accent)" : "var(--muted)"); e.setAttribute("opacity", on ? 1 : 0.2);
+      }));
+      node.addEventListener("pointerleave", () => edges.querySelectorAll("path").forEach((e) => { e.setAttribute("stroke", "var(--muted)"); e.setAttribute("opacity", 0.75); }));
+    }
+  });
+  legendJ("lg-lineage", [...par.keys()].map((id) => byId.get(id)));
 }
 
 // P6 party grid
@@ -486,10 +595,11 @@ function drawTime() {
   legendJ("lg-time", cases);
 }
 
-drawWhere(); drawCourts(); drawStatutes(); drawParties();
-const charts = [drawLength, drawArcs, drawTime];
+drawWhere(); drawCourts(); drawStatutes(); drawParties(); drawCited();
+{ const top = cases.map((c) => [c, citersOf(c.id).length]).sort((a, b) => b[1] - a[1])[0]; if (top && top[1]) drawEgo(top[0].id); }
+const charts = [drawLength, drawLineage, drawTime];
 const ro = new ResizeObserver(() => charts.forEach((f) => f()));
-for (const id of ["c-length", "c-arcs", "c-time"]) ro.observe(document.getElementById(id));
+for (const id of ["c-length", "c-lineage", "c-time"]) ro.observe(document.getElementById(id));
 legendJ("lg-length", cases);
 }
 </script>

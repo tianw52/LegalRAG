@@ -715,3 +715,10 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   - longest/shortest case within a question: typically about 13×, up to 77×.
 - **Found while doing this:** the statute extractor lets the generic "An Act" through
   (3 cases in demo 300); fix it before building P4.
+- **Follow-up (P5 redesign):** the arc diagram was too messy. Citation links in a question
+  are sparse: 2–9 linked cases, 1–3 groups, max cited-by 7, and 6 questions with none.
+  The review page now shows three options with demo 300's data:
+  - A, ranked "most cited by these results" with expandable rows;
+  - B, a "Cites" / "Cited by" panel for the open case, clickable to walk the chain;
+  - C, "lines of authority": one directed mini timeline per connected group (lanes to
+    avoid label overlap, arrows from citing to cited, hover lights a case's arrows).
