@@ -63,7 +63,7 @@ and `vllm` (`After=` / `Wants=`).
 | `~/vllm-env/` | vLLM Python env (Python 3.12), separate from the API's |
 | `~/hf-cache/` | Hugging Face models (`HF_HOME`): Qwen3-4B-AWQ, Qwen3-8B-AWQ, Qwen3-Embedding-0.6B, Qwen3-Reranker-0.6B |
 | `~/opensearch-3.4.0/` | OpenSearch install. The index data is in `data/`. |
-| `~/opensearch-snapshots/` | Snapshot repository `canlegal`: `canlegal-qwen3-v1` (chunks) and `canlegal-cases-v1` (case cards, 2026-11-30) |
+| `~/opensearch-snapshots/` | Snapshot repository `canlegal`: `canlegal-qwen3-v1` (chunks) and `canlegal-cases-v1`, `-v2`, `-v3` (case cards; v3 = card version 3, 2026-12-21, current) |
 | `/var/log/caddy/legalrag-access.log` | HTTP access log |
 
 ### The search index

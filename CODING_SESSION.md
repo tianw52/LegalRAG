@@ -722,3 +722,58 @@ deployed: `legalrag-api` still runs the old code until it's restarted.
   - B, a "Cites" / "Cited by" panel for the open case, clickable to walk the chain;
   - C, "lines of authority": one directed mini timeline per connected group (lanes to
     avoid label overlap, arrows from citing to cited, hover lights a case's arrows).
+
+
+## 2026-12-21 — Statute extraction: four weak spots fixed (case cards v3)
+
+Fixes the weak spots found while documenting the metadata (`docs/case_metadata.md`),
+ahead of P4 (shared statutes). No LLM; `CARD_VERSION` 3. Extraction is now two passes:
+`StatuteLexicon.build()` over the whole corpus, then `statutes_cited(text, lexicon,
+case_jurisdiction)` per document. Each entry is one law:
+`{name, jurisdiction, label, key, mentions, references, first_at}`.
+
+- **"An Act" long titles.** A separate regex takes "An Act to amend the Criminal Code",
+  "An Act respecting citizenship", "Act to Amend …" whole (67 in the corpus) and blanks
+  them before the main regex, so neither "An Act" nor the inner "Criminal Code" is counted.
+  "An Act" alone: 27 cases before, 0 after.
+- **"the Act" is now credited, as `references`** (kept apart from `mentions`):
+  - explicit definitions after a name: "(the “Act”)", "(“YCJA”)"; the alias must be a
+    kind word or the name's own initials, so "(SCC)" or "(“ASD”)" no longer count;
+  - acronyms of names in the document (YCJA, CDSA, IRPA, ITA), not inside neutral
+    citations ("2019 FCA 123") and never a court code;
+  - an undefined "the Act" / "the Code" only when one statute has ≥2/3 of the named
+    mentions of that kind; otherwise uncredited.
+  - Result: 7,241 references on top of 13,029 mentions (3,635 acronym, 1,643 defined,
+    2,147 dominant at the last audit). Hand-checked samples of 30 + ~25 were right apart
+    from "(IT)" in a Tax Court file number (fixed: acronyms need ≥3 capitals).
+- **Same name, different law.** `jurisdiction` comes from, in order: the statute citation
+  right after the name (R.S.O./S.O. → ON, R.S.C./S.C. → federal, C.C.S.M. → MB, …), a
+  province prefix or possessive ("Alberta’s"), the same name cited elsewhere in the case
+  (nearest earlier citation), a name that is federal by itself (Canada/Canadian/Federal,
+  the Charter, Constitution Acts, regulations of a federal-only Act) or cited only
+  federally in the corpus, the Civil Code (QC), else the case's own province when the
+  name is never cited federally. Constitution Act keeps its year (1982: 29 cases, 1867: 22).
+  92% of entries placed; a federal court's uncited "Family Law Act" stays unplaced.
+  `label` shows a province ("Human Rights Code (ON)"); `key` = `name|jurisdiction`.
+- **Noise.** Sentence words as leading noise ("Although the …", "Our Charter"), roman
+  numerals, "X Act and Y Act" split into two, "Tribunal’s Rules"-style possessives dropped,
+  case names dropped ("Re B.C. Motor Vehicle Act, 1985 CanLII …"), "Charter of Rights and
+  Freedoms" → the Canadian Charter, names may end in "Rules of Court" / "Rules of Civil
+  Procedure" / "Code of Civil Procedure" ("Alberta Rules" and "Brunswick Rules" were cut
+  short). Corpus pass merges a rare form into a common one: plural/apostrophe variants,
+  "Effect of the Land Titles Act", "Alberta Interpretation Act" → Interpretation Act (AB),
+  "X’s Family Law Act", "EI Act" / "CPP Regulations" → full names.
+  - Distinct names 976 → 784; single-case names 705 → 545. By law (`key`, split by
+    jurisdiction): 954, 270 in ≥2 cases, 684 in one.
+- **Cases naming a statute** 963 → 967 (2 lost, both only "Tribunal’s Rules").
+  Cases with more than 5 entries 144 → 120; the cap of 15 cuts 8 cases, 55 entries.
+- **App:** `compact_card` ranks by mentions + references and sends `label`. The cards
+  index mapping gains `jurisdiction`, `label`, `key`, `references`.
+- **Index rebuilt:** `canlegal-cases` (1,117 cards, version 3) and snapshot
+  `canlegal-cases-v3` in repository `canlegal`
+  (`python scripts/build_case_cards.py --index --snapshot canlegal-cases-v3`).
+- **Not done:** the 22 demos in `data/demos/` still embed v2 compact cards (old statute
+  names) until `python scripts/build_demos.py --force` is run (needs the LLM). P4 still
+  needs the full statute list in the compact card (only the top 5 is sent).
+- Tests: 4 new in `tests/ingestion/test_case_cards.py`, 1 in `tests/explore/test_cases.py`.
+  `test_metadata_propagated` still fails as before (unrelated).

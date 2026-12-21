@@ -11,7 +11,7 @@ sources:
 | **D. Per question** | every exploration | rerank 1–4 s, judge ~2 s (Arbutus) | `legalrag/explore/cases.py`, `judge.py`, `engine.py` |
 
 A, B and C are stored per document in the **case cards index** `canlegal-cases` (1,117
-cards: 1,065 cases and 52 statutes; snapshot `canlegal-cases-v2`). D is computed for each
+cards: 1,065 cases and 52 statutes; snapshot `canlegal-cases-v3`). D is computed for each
 question and sent in the `case_landscape` view. The frontend reads all of it through
 `web/src/lib/cases.js`.
 
@@ -66,7 +66,7 @@ text is named. `HEADER` means the first 3,000 characters and `TAIL` the last 4,0
 | `evidence_mentions` | counts of testimony/testify, witness, cross-examination, affidavit | 72% mention any | a count of words, not of witnesses |
 | `cited_cases` | neutral citations in the text (`2015 ONSC 7241` pattern), normalised, own citation removed | 78% cite at least one | misses old reporter-only citations |
 | `cited_in_corpus`, `cited_by` | `cited_cases` matched against the corpus's own citations: links between documents in the corpus | 652 links; 167 documents cited by another | |
-| `statutes` | capitalised names ending in Act / Code / Charter / Regulations / Rules, cleaned of headings and noise; `{name, mentions, first_at}`, at most 15 | 90% name one; 976 distinct, 271 in ≥2 cases | top: Criminal Code 299, Charter 200, EI Act 90, ITA 84 |
+| `statutes` | capitalised names ending in Act / Code / Charter / Regulations / Rules / Rules of Court, plus whole long titles ("An Act to amend …"), cleaned of headings, sentence words and case names, and tidied against the corpus (`StatuteLexicon`: variants, province prefixes, "EI Act"). One entry per law, `{name, jurisdiction, label, key, mentions, references, first_at}`, at most 15. `jurisdiction` from the citation after the name (R.S.O. → ON), a province prefix, the same name cited elsewhere in the case, a federal-only name, else the case's own province; `label` adds a province ("Human Rights Code (ON)"); `key` = `name\|jurisdiction` groups across cases. `references` = "the Act" / "the Code" / acronyms credited where the text defines them ("(the “Act”)", YCJA) or one statute has ≥2/3 of its kind's mentions | 91% name one; 954 laws (784 names), 270 in ≥2 cases; 92% of entries placed; 13,029 mentions + 7,241 references | top: Criminal Code 300, Charter 202, EI Act 91, ITA 84. An undefined "the Act" with several candidates is left uncredited; a federal court's uncited provincial name stays unplaced |
 | `header_found` | any of the labelled header fields found | 60% | |
 | `disposition_hint` | the **last** match of "appeal/application/action/claim … allowed/dismissed/set aside/remitted" in TAIL: `{proceeding, verb, group, quote, at}` | 37% | a hint for the LLM and the fallback for "Jump to the decision", **not** an outcome |
 
@@ -123,7 +123,7 @@ Runbook: `docs/lab_experiment_2026-12.md` Part A.
 `case_landscape.spec.documents[]` holds the dataset fields (A), the per-question fields (D)
 and a **compact card** (`cases.CARD_FIELDS`):
 - `court_level`, `outcome`, `parties`, `word_count`, `decision_date`, `registry`;
-- `statutes` (top 5 names by mentions) and `cited_count`;
+- `statutes` (top 5 labels by mentions + references) and `cited_count`;
 - `self_represented`, `disposition_hint`.
 
 The other card fields (docket, judge line, evidence mentions, numbered paragraphs, citation

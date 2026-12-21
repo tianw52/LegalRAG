@@ -133,7 +133,7 @@ index, so restoring it never touches `canlegal-qwen3`.
 the Arbutus VM has the current copy: `rsync -avz ubuntu@206.12.101.59:opensearch-snapshots/ ./opensearch-snapshots/`):
 ```bash
 curl -X DELETE localhost:9200/canlegal-cases            # only if an older copy exists
-curl -X POST "localhost:9200/_snapshot/canlegal/canlegal-cases-v1/_restore?wait_for_completion=true" \
+curl -X POST "localhost:9200/_snapshot/canlegal/canlegal-cases-v3/_restore?wait_for_completion=true" \
      -H 'Content-Type: application/json' -d '{"indices":"canlegal-cases","include_global_state":false}'
 ```
 **Verify:** `curl localhost:9200/canlegal-cases/_count` reports `"count":1117`.
@@ -142,7 +142,7 @@ curl -X POST "localhost:9200/_snapshot/canlegal/canlegal-cases-v1/_restore?wait_
 ```bash
 python scripts/build_case_cards.py                       # data/app/case_cards.jsonl only
 python scripts/build_case_cards.py --index               # + the canlegal-cases index
-python scripts/build_case_cards.py --index --snapshot canlegal-cases-v2   # + a new snapshot
+python scripts/build_case_cards.py --index --snapshot canlegal-cases-v4   # + a new snapshot (next free suffix)
 ```
 Bump the snapshot suffix when the extraction changes (`CARD_VERSION` in `case_cards.py`).
 

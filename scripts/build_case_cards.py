@@ -37,7 +37,7 @@ from opensearchpy.helpers import bulk
 
 from legalrag.core.config import settings
 from legalrag.ingestion.canlegal_loader import CanLegalRAGBenchLoader, download_dataset
-from legalrag.ingestion.case_cards import CARD_VERSION, build_card, link_citations
+from legalrag.ingestion.case_cards import CARD_VERSION, StatuteLexicon, build_card, link_citations
 
 logger = logging.getLogger("build_case_cards")
 
@@ -64,7 +64,10 @@ CARDS_MAPPING = {
         "cited_cases": {"type": "keyword"},
         "cited_in_corpus": {"type": "keyword"},
         "cited_by": {"type": "keyword"},
-        "statutes": {"type": "object", "properties": {"name": {"type": "keyword"}, "mentions": {"type": "integer"}}},
+        "statutes": {"type": "object", "properties": {
+            "name": {"type": "keyword"}, "jurisdiction": {"type": "keyword"}, "label": {"type": "keyword"},
+            "key": {"type": "keyword"}, "mentions": {"type": "integer"}, "references": {"type": "integer"},
+        }},
         "parties": {"type": "object", "properties": {
             "first": {"type": "object", "properties": {"name": {"type": "keyword"}, "type": {"type": "keyword"}}},
             "second": {"type": "object", "properties": {"name": {"type": "keyword"}, "type": {"type": "keyword"}}},
@@ -103,14 +106,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def build_cards(data_dir: Path) -> list[dict]:
     path = download_dataset(data_dir) / "documents.json"
-    cards = []
+    docs = []
     with path.open(encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
             row = json.loads(line)
-            doc = CanLegalRAGBenchLoader._to_document(row)  # same doc_id / court / jurisdiction as the chunk index
-            cards.append(build_card(doc, row.get("original_source") or "UNKNOWN", row.get("dataset_source")))
+            docs.append((row, CanLegalRAGBenchLoader._to_document(row)))  # same doc_id / court / jurisdiction as the chunk index
+    lexicon = StatuteLexicon.build(doc.text for _, doc in docs)  # corpus pass: statute names + their jurisdictions
+    cards = [build_card(doc, row.get("original_source") or "UNKNOWN", row.get("dataset_source"), lexicon)
+             for row, doc in docs]
     link_citations(cards)
     return cards
 
@@ -155,8 +160,14 @@ def summarize(cards: list[dict]) -> None:
     print(f"evidence terms     {pct(sum(1 for c in cases if c['evidence_mentions']['total']))} mention any")
     print(f"cites a case       {pct(sum(1 for c in cases if c['cited_cases']))} · in-corpus links {sum(len(c['cited_in_corpus']) for c in cards)}")
     print(f"names a statute    {pct(sum(1 for c in cases if c['statutes']))}")
-    top = collections.Counter(s["name"] for c in cases for s in c["statutes"]).most_common(8)
+    top = collections.Counter(s["label"] for c in cases for s in c["statutes"]).most_common(8)
     print(f"  top statutes     {top}")
+    entries = [s for c in cases for s in c["statutes"]]
+    with_j = sum(1 for s in entries if s["jurisdiction"])
+    print(f"  with jurisdiction {with_j}/{len(entries)} entries ({100 * with_j / max(1, len(entries)):.0f}%)")
+    print(f"  mentions {sum(s['mentions'] for s in entries):,}, references credited {sum(s['references'] for s in entries):,}")
+    df = collections.Counter(s["key"] for c in cases for s in c["statutes"])
+    print(f"  distinct statutes {len(df)}: in 2+ cases {sum(1 for v in df.values() if v >= 2)}, in one {sum(1 for v in df.values() if v == 1)}")
     hint = collections.Counter(c["disposition_hint"]["group"] for c in cases if c["disposition_hint"])
     print(f"disposition hint   {pct(sum(hint.values()))} {dict(hint.most_common())}")
     print(f"language           {dict(collections.Counter(c['language'] for c in cards))}")

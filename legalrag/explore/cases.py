@@ -126,8 +126,9 @@ def generator_passages(
 def compact_card(source: dict[str, Any]) -> dict[str, Any]:
     """The card fields the UI uses, trimmed (top statutes by mentions, cited-case count)."""
     card = {k: source.get(k) for k in CARD_FIELDS if k not in ("statutes", "cited_cases")}
-    statutes = sorted(source.get("statutes") or [], key=lambda s: -(s.get("mentions") or 0))
-    card["statutes"] = [s["name"] for s in statutes[:TOP_STATUTES]]
+    statutes = sorted(source.get("statutes") or [],
+                      key=lambda s: -((s.get("mentions") or 0) + (s.get("references") or 0)))
+    card["statutes"] = [s.get("label") or s["name"] for s in statutes[:TOP_STATUTES]]  # label: "Human Rights Code (ON)"
     card["cited_count"] = len(source.get("cited_cases") or [])
     return card
 

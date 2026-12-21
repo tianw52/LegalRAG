@@ -111,7 +111,7 @@ F3 factor tags (per query, per case) ───────┘                   
 | `parties` (A v. B, coarse type) | 95% | individual / government / organization / anonymized; the count is almost always 2 |
 | `decision_date` · `registry` · `before` (judge line) | 49% · 16% · 33% | labelled header lines only; the `annotator` source has its headers stripped. A date is kept only if its year equals the citation year |
 | `cited_cases`, `cited_in_corpus`, `cited_by` | 78% cite a case; 652 in-corpus links | neutral-citation regex |
-| `statutes` (name + mentions) | 90% | regex; ~976 distinct names, 271 named in ≥2 cases. Chart only names in ≥2 cases (the one-offs hold most of the noise) |
+| `statutes` (name, jurisdiction, mentions + references) | 91% | regex + corpus lexicon (card v3); 954 laws by `key`, 270 named in ≥2 cases. Chart only laws in ≥2 cases, grouped by `key` (the one-offs hold most of the noise) |
 | `evidence_mentions` | 72% mention any | testimony / witness / cross-examination / affidavit counts |
 | `self_represented` | 12% | with quote + offset |
 | `disposition_hint` | 37% | regex on the last 4k chars ("the appeal is dismissed"); a hint for the LLM pass, **not an outcome** |

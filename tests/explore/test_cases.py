@@ -69,6 +69,10 @@ def test_compact_card_trims_statutes_and_counts_citations():
         {"name": "A", "mentions": 1}, {"name": "B", "mentions": 9}] + [{"name": f"S{i}", "mentions": 2} for i in range(6)],
         "cited_cases": ["x", "y"], "outcome": {"group": "sent_back"}})
     assert card["statutes"][0] == "B" and len(card["statutes"]) == 5
+    labelled = compact_card({"statutes": [
+        {"name": "Human Rights Code", "label": "Human Rights Code (ON)", "mentions": 1, "references": 9},
+        {"name": "Criminal Code", "label": "Criminal Code", "mentions": 5, "references": 0}]})
+    assert labelled["statutes"] == ["Human Rights Code (ON)", "Criminal Code"]  # ranked by mentions + references
     assert card["cited_count"] == 2 and card["outcome"] == {"group": "sent_back"}
     assert card["registry"] is None
 

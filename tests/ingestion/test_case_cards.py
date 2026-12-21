@@ -12,6 +12,7 @@ from legalrag.ingestion.case_cards import (
     header_fields,
     link_citations,
     parties,
+    StatuteLexicon,
     statutes_cited,
 )
 from legalrag.ingestion.canlegal_loader import CanLegalRAGBenchLoader
@@ -113,6 +114,73 @@ def test_statutes_named_and_cleaned():
     refs = ("Title II of the Act applies. If the Rules allow it. Mr Simpson’s Charter rights. "
             "Ontario’s Residential Tenancies Act. Analogy With Her Powers Under the Privacy Act")
     assert {s["name"] for s in statutes_cited(refs)} == {"Residential Tenancies Act", "Privacy Act"}
+
+
+def _by_name(statutes):
+    return {s["name"]: s for s in statutes}
+
+
+def test_statutes_long_titles_taken_whole():
+    text = ("Parliament passed An Act to amend the Criminal Code (offences relating to conveyances), S.C. 2018, c. 21. "
+            "See also An Act respecting citizenship, No. 34, 1st Sess. and Act to Amend the Criminal Code, 1985.")
+    names = [s["name"] for s in statutes_cited(text)]
+    assert "An Act to amend the Criminal Code" in names
+    assert "An Act respecting citizenship" in names
+    assert "An Act" not in names and "Criminal Code" not in names  # the title is not also a Criminal Code mention
+
+
+def test_statutes_definitions_acronyms_and_dominant_references():
+    text = ("Income Tax Act, R.S.C. 1985, c. 1 (5th Supp.) (the “Act”). Under s. 3 of the Act and s. 4 of the Act. "
+            "The Youth Criminal Justice Act governs; the YCJA applies, but 2019 YCJA 5 is a citation, not the YCJA. "
+            "The Criminal Code applies here; s. 718 of the Code sets the principles.")
+    got = _by_name(statutes_cited(text))
+    assert (got["Income Tax Act"]["mentions"], got["Income Tax Act"]["references"]) == (1, 2)
+    assert got["Youth Criminal Justice Act"]["references"] == 2  # "2019 YCJA 5" is skipped
+    assert got["Criminal Code"]["references"] == 1               # the only Code named: it dominates
+    # Two Acts named equally often: an undefined "the Act" is credited to neither.
+    split = _by_name(statutes_cited("The Privacy Act and the Access to Information Act. Section 2 of the Act."))
+    assert split["Privacy Act"]["references"] == 0 and split["Access to Information Act"]["references"] == 0
+    # A bracketed court code or unrelated acronym is not a definition of the name before it.
+    near = _by_name(statutes_cited("Canadian Charter of Rights and Freedoms, R v Smith (SCC) and the SCC again."))
+    assert near["Canadian Charter of Rights and Freedoms"]["references"] == 0
+
+
+def test_statutes_jurisdiction_from_citation_prefix_and_case():
+    text = ("Human Rights Code, R.S.O. 1990, c. H.19, and later the Human Rights Code, R.S.B.C. 1996, c. 210. "
+            "The Human Rights Code again. Alberta’s Limitations Act. The Constitution Act, 1982 and Constitution Act, 1867. "
+            "Family Law Act. Criminal Code. Re B.C. Motor Vehicle Act, 1985 CanLII 81 (SCC). "
+            "The Charter of Rights and Freedoms. Employment Insurance Regulations.")
+    got = {s["key"]: s for s in statutes_cited(text, case_jurisdiction="ON")}
+    assert got["Human Rights Code|ON"]["mentions"] == 1
+    assert got["Human Rights Code|BC"]["mentions"] == 2     # the uncited mention follows the nearest citation before it
+    assert got["Human Rights Code|BC"]["label"] == "Human Rights Code (BC)"
+    assert "Limitations Act|AB" in got
+    assert {"Constitution Act, 1982|federal", "Constitution Act, 1867|federal"} <= set(got)
+    assert "Family Law Act|ON" in got                      # no citation: the case's own province
+    assert "Canadian Charter of Rights and Freedoms|federal" in got
+    assert not any(k.startswith("Motor Vehicle Act") for k in got)  # a case name, not the statute
+    lexicon = StatuteLexicon({"Criminal Code": 5, "Employment Insurance Act": 3},
+                             {"Criminal Code": {"federal": 4}, "Employment Insurance Act": {"federal": 2}})
+    fed = {s["key"] for s in statutes_cited(text, lexicon, case_jurisdiction="ON")}
+    assert {"Criminal Code|federal", "Employment Insurance Regulations|federal"} <= fed  # federal-only in the corpus
+    assert "Family Law Act|?" in {s["key"] for s in statutes_cited("Family Law Act.", lexicon, "federal")}
+
+
+def test_statutes_noise_split_and_corpus_variants():
+    text = ("Although the Income Tax Act applies. Unemployment Insurance Act and Employment Insurance Act. "
+            "Our Charter. Why Rules matter. The Tribunal’s Rules. Rule 3 of the New Brunswick Rules of Court. "
+            "Context of the Land Titles Act. Alberta Interpretation Act. Workers Compensation Act. EI Act.")
+    names = {s["name"] for s in statutes_cited(text)}
+    assert {"Income Tax Act", "Unemployment Insurance Act", "Employment Insurance Act",
+            "Canadian Charter of Rights and Freedoms", "New Brunswick Rules of Court"} <= names
+    assert not names & {"Why Rules", "Tribunal’s Rules", "Unemployment Insurance Act and Employment Insurance Act"}
+    lexicon = StatuteLexicon({"Land Titles Act": 6, "Interpretation Act": 9, "Workers’ Compensation Act": 4,
+                              "Employment Insurance Act": 30, "Context of the Land Titles Act": 1,
+                              "Alberta Interpretation Act": 1, "Workers Compensation Act": 1}, {})
+    tidy = {s["key"] for s in statutes_cited(text, lexicon)}
+    assert {"Land Titles Act|?", "Interpretation Act|AB", "Workers’ Compensation Act|?",
+            "Employment Insurance Act|?"} <= tidy
+    assert not any(k.startswith(("Context of", "Alberta Interpretation", "EI Act")) for k in tidy)
 
 
 def test_disposition_hint_takes_last_order_near_the_end():

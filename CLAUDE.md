@@ -243,7 +243,7 @@ formulate (LLM, formulator.yaml) → OpenSearchRetriever (kNN, profile jurisdict
 | `legalrag/core/models.py` | Shared Pydantic schemas + `stable_id()` + `doc_id_from_citation()` |
 | `legalrag/core/interfaces.py` | Abstract base classes for every swappable component |
 | `legalrag/ingestion/canlegal_loader.py` | `CanLegalRAGBenchLoader` + jurisdiction tagging (`canlegal_courts.yaml`) |
-| `legalrag/ingestion/case_cards.py` | Deterministic per-document case cards (court level, parties, header fields, cited cases/statutes, …); built by `scripts/build_case_cards.py` → `data/app/case_cards.jsonl` + index `canlegal-cases` |
+| `legalrag/ingestion/case_cards.py` | Deterministic per-document case cards (court level, parties, header fields, cited cases/statutes, …); built by `scripts/build_case_cards.py` → `data/app/case_cards.jsonl` + index `canlegal-cases`. Statutes take two passes: `StatuteLexicon.build()` over the corpus, then per case (jurisdiction, "the Act" references); CARD_VERSION 3 |
 | `legalrag/ingestion/case_outcomes.py` | LLM case outcome (group, succeeded, ruling, verified quote), run once by `scripts/build_case_outcomes.py` → `data/app/case_outcomes.jsonl`; merged into the cards (CARD_VERSION 2) |
 | `legalrag/explore/cases.py` | Cases per question: dedup (≤3 chunks/case), MaxP relevance, per-question bands (μ, μ+σ), generator passages, case cards via mget |
 | `legalrag/explore/judge.py` | Case judge: LLM rerank of every case (one parallel call each), keeps 10–20 for the views (drops `not_relevant`); falls back to rerank order |
@@ -324,7 +324,7 @@ or `unknown`), `year`, `doc_type`, `url`. Jurisdiction codes in the YAML must st
 (YAML 1.1 reads a bare `ON` as `true`).
 
 Per-document extras live in the separate `canlegal-cases` index (one card per `doc_id`, no
-vectors; snapshot `canlegal-cases-v1`, see `docs/lab_ingestion.md` Step 5). Never copy the
+vectors; snapshot `canlegal-cases-v3`, see `docs/lab_ingestion.md` Step 5). Never copy the
 dataset's benchmark labels (`is_ground_truth`, `ground_truth_query_ids`) into anything the UI reads.
 
 ---
