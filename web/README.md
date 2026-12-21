@@ -65,7 +65,7 @@ src/
     progress.js          stages, % and tab readiness derived from a run's milestones
     facts.js             fact statuses + answers ↔ What-if toggles
     tabs.js              tab ids and labels
-    stats.js             derived numbers (documents, group counts, year span, tab counts)
+    stats.js             derived numbers (documents, group counts, year span, counts for the Home page)
     cases.js             cases of a run + facets, filters (incl. statute, parties, years), counts, colours, legends, outcome labels (cases.test.js)
     profile.js           data for the Case profile charts, citation links, passage positions (profile.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout

@@ -141,7 +141,6 @@ span.src { text-decoration: none; cursor: default; }
 .navlink:hover, .tab:hover { color: var(--ink); }
 .navlink.on, .tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px 26px; }
-.tab sup { font-family: var(--mono); font-size: 11px; font-weight: 400; margin-left: 3px; }
 .account { position: relative; }
 .account-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--paper); border: 0; display: grid; place-items: center; }
 .menu { position: absolute; right: 0; top: 48px; z-index: 30; background: var(--paper); border: 1px solid var(--ink); min-width: 220px; display: grid; padding: 8px 0; }

@@ -4,7 +4,6 @@ import TracePanel from "../components/TracePanel.jsx";
 import ChatViewsTab from "../tabs/ChatViewsTab.jsx";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
-import { runCounts } from "../lib/stats.js";
 import { TAB_LABEL, TABS } from "../lib/tabs.js";
 import OverviewTab from "../tabs/OverviewTab.jsx";
 import RelationsTab from "../tabs/RelationsTab.jsx";
@@ -49,7 +48,6 @@ export default function Exploration({ run, profile, options, userProvince, rende
   }, [run.done]);
 
   const progress = runProgress(run, now);
-  const counts = runCounts(run);
   const evidenceById = useMemo(() => evidenceIndex(run), [run.evidence]); // eslint-disable-line react-hooks/exhaustive-deps
   // Colours are relative to the province this exploration focused on
   // (a demo's own province, else the user's).
@@ -91,7 +89,6 @@ export default function Exploration({ run, profile, options, userProvince, rende
             onClick={() => openTab(t.id)}
           >
             {t.label}
-            {t.count && counts[t.count] > 0 && <sup>{counts[t.count]}</sup>}
           </button>
         );
       })}
