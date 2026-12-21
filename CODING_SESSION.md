@@ -877,7 +877,15 @@ decided by the team: P1 to P6 in a new **Case profile** tab, P7 inside the Timel
     - the reader's cite lists match;
     - the table has 7 header cells and 7 cells per row;
     - no dot dividers.
+- **Deployed** as `ad176dc` at 19:44 UTC: `web/dist` rsynced to `/srv/legalrag-web`, then
+  `legalrag-api` restarted (health ok, 62,942 chunks).
+  - The public site serves the new bundle, and `/api/demos/377` returns the new cards
+    (26 citation links, statute keys, `char_count`).
+  - A live run ("dismissal for misconduct without notice", scope all): 10 cases, all with
+    the new card fields, 7 citation links, judge kept 10.
+  - That run took 159 s: the 4B's concept map failed output validation after 2 retries
+    (138 s). This is unrelated to the cards, which LLM views don't see, and is the first
+    such failure in about 39 concept-map runs in the log.
 - **Not done:**
-  - deploy: rsync `web/dist` and restart `legalrag-api`;
   - a real-browser check (no Chrome on Arbutus);
   - the non-chart items: self-represented filter, evidence column.

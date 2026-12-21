@@ -92,9 +92,6 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
 
 ## 5. Ops
 
-- [ ] **Deploy the case profile build** (built and checked on Arbutus 2026-12-21, not yet
-  live): `rsync -a --delete web/dist/ /srv/legalrag-web/`, then
-  `sudo systemctl restart legalrag-api` (new card fields and refreshed demos).
 - [ ] **Real-browser check of the new UI.** Arbutus has no Chrome, so `npm run smoke`
   runs from the laptop. Sources, Case profile, Outcomes, the Timeline scatter (drag to
   filter) and the dot-divider check haven't been clicked through in a browser.
