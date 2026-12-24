@@ -4,7 +4,7 @@
 // opens its case.  rows: lib/profile.js courtLadder().
 export default function CourtLadder({ rows, selected, onLevel, colorFor, onOpen }) {
   return (
-    <ul className="rank-rows">
+    <ul className="rank-rows ladder">
       {rows.map((r) => {
         const on = selected === r.value;
         return (

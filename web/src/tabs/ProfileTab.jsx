@@ -7,6 +7,10 @@
 //   P5 Most cited      ranked bars, open a row for who cites it     click a name: open the case
 //   P6 Who v. whom     4 × 4 party-type grid with counts           click a cell: filter
 //
+// Layout: two columns, the compact charts (length, court level, parties) on the left and
+// the lists with long names (statutes, most cited) on the wider right; one column when
+// the tab is under 960px (container query on .profile-wrap, so it follows the Ask panel).
+//
 // Every panel follows the shared filters and "Colour by" (run.filter, run.colorBy).  The
 // data comes from the case cards (lib/profile.js); a run without cards says so.
 // Relevance over time (P7) is the Timeline tab; cites / cited by (P5 B) is in the reader.
@@ -76,57 +80,62 @@ export default function ProfileTab({
           <p className="muted">No case matches these filters. <button type="button" className="link" onClick={() => setFilter({})}>Clear filters</button></p>
         </section>
       ) : (
-        <div className="profile">
-          <Panel wide title="Length of each decision" question="How much reading is this, and which are the long, full decisions?"
-            caption="One dot per source on a log scale of words; the dashed tick is the median. Click a dot to read it.">
-            {length.cases.length ? (
-              <>
-                <LengthStrip cases={length.cases} median={length.median} colorFor={colorFor} onOpen={open} />
-                <ColorLegend items={legend} />
-              </>
-            ) : <p className="muted small">No word counts for these sources.</p>}
-          </Panel>
+        <div className="profile-wrap">
+          <div className="profile">
+            <div className="profile-col">
+              <Panel title="Length of each decision" question="How much reading is this, and which are the long, full decisions?"
+                caption="One dot per source on a log scale of words; the dashed tick is the median. Click a dot to read it.">
+                {length.cases.length ? (
+                  <>
+                    <LengthStrip cases={length.cases} median={length.median} colorFor={colorFor} onOpen={open} />
+                    <ColorLegend items={legend} />
+                  </>
+                ) : <p className="muted small">No word counts for these sources.</p>}
+              </Panel>
 
-          <Panel title="Court level" question="Binding authority, or first-instance and tribunal decisions?"
-            caption="Levels in hierarchy order, one square per decision. Click a level to filter all views to it.">
-            {decisions ? (
-              <>
-                <CourtLadder rows={ladder} selected={filter.court_level ?? null} onLevel={toggle("court_level")}
-                  colorFor={colorFor} onOpen={open} />
-                <ColorLegend items={legend} />
-              </>
-            ) : <p className="muted small">No court decisions among these sources.</p>}
-          </Panel>
+              <Panel title="Court level" question="Binding authority, or first-instance and tribunal decisions?"
+                caption="Levels in hierarchy order, one square per decision. Click a level to filter all views to it.">
+                {decisions ? (
+                  <>
+                    <CourtLadder rows={ladder} selected={filter.court_level ?? null} onLevel={toggle("court_level")}
+                      colorFor={colorFor} onOpen={open} />
+                    <ColorLegend items={legend} />
+                  </>
+                ) : <p className="muted small">No court decisions among these sources.</p>}
+              </Panel>
 
-          <Panel title="Statutes in common" question="Which laws govern this issue?"
-            caption={`Statutes named in at least 2 of these ${cases.length} sources; bar length = number of sources naming it. Click one to filter all views to them.`}>
-            {statutes.length ? (
-              <StatuteBars rows={statutes} total={cases.length} selected={filter.statute ?? null} onStatute={toggle("statute")} />
-            ) : <p className="muted small">No statute is named by two or more of these sources.</p>}
-          </Panel>
+              <Panel title="Who against whom" question="People against the government, against companies, or private disputes?"
+                caption={`First-named party (rows) against second-named party (columns) in the case name, for ${parties.known} of ${decisions} decisions; darker = more cases. Party types are guessed from the names, and the first-named party is not always the side that brought the case. Click a cell to filter.`}>
+                {parties.known ? (
+                  <PartyGrid grid={parties} selected={filter.parties ?? null} onPair={toggle("parties")} />
+                ) : <p className="muted small">No case names of the form "A v. B" here.</p>}
+              </Panel>
+            </div>
+            <div className="profile-col">
+              <Panel title="Statutes in common" question="Which laws govern this issue?"
+                caption={`Statutes named in at least 2 of these ${cases.length} sources; bar length = number of sources naming it. Click one to filter all views to them.`}>
+                {statutes.length ? (
+                  <StatuteBars rows={statutes} total={cases.length} selected={filter.statute ?? null} onStatute={toggle("statute")} />
+                ) : <p className="muted small">No statute is named by two or more of these sources.</p>}
+              </Panel>
 
-          <Panel title="Most cited by these results" question="Which case is the authority the others rely on?"
-            caption="Sources cited by at least one other source here, by how many cite them. Open a row to see which; the case reader lists cites and cited by for every case.">
-            {cited.length ? (
-              <MostCited rows={cited} total={cases.length} colorFor={colorFor} onOpen={open} />
-            ) : <p className="muted small">None of these sources cites another one of them.</p>}
-          </Panel>
-
-          <Panel title="Who against whom" question="People against the government, against companies, or private disputes?"
-            caption={`First-named party (rows) against second-named party (columns) in the case name, for ${parties.known} of ${decisions} decisions; darker = more cases. Party types are guessed from the names, and the first-named party is not always the side that brought the case. Click a cell to filter.`}>
-            {parties.known ? (
-              <PartyGrid grid={parties} selected={filter.parties ?? null} onPair={toggle("parties")} />
-            ) : <p className="muted small">No case names of the form "A v. B" here.</p>}
-          </Panel>
+              <Panel title="Most cited by these results" question="Which case is the authority the others rely on?"
+                caption="Sources cited by at least one other source here, by how many cite them. Open a row to see which; the case reader lists cites and cited by for every case.">
+                {cited.length ? (
+                  <MostCited rows={cited} total={cases.length} colorFor={colorFor} onOpen={open} />
+                ) : <p className="muted small">None of these sources cites another one of them.</p>}
+              </Panel>
+            </div>
+          </div>
         </div>
       )}
     </>
   );
 }
 
-function Panel({ title, question, caption, wide = false, children }) {
+function Panel({ title, question, caption, children }) {
   return (
-    <section className={`profile-panel ${wide ? "wide" : ""}`} aria-label={title}>
+    <section className="profile-panel" aria-label={title}>
       <header className="profile-panel-head">
         <h2 className="lbl">{title}</h2>
         <p className="small">{question}</p>

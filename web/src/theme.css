@@ -643,8 +643,11 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 .case-rel { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .case-name, .case-court { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .case-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
-.case-sub .clip { flex: 0 1 auto; }
-.case-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; font-size: 15px; }
+.case-sub .wrap-any { flex: 0 1 auto; }
+.case-title { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-weight: 650; font-size: 15px; line-height: 1.3; }
+.case-title .dot { margin-top: .35em; }
+/* names, citations and courts wrap in full instead of being cut off */
+.wrap-any { min-width: 0; overflow-wrap: anywhere; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .case-court .mono { font-size: 13px; }
 .case-outcome { min-width: 0; }
@@ -731,23 +734,31 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 .nearby .chart-legend b { font-weight: 600; }
 
 /* case profile tab (P1, P3–P6; docs/proposals/metadata_charts.src.html) */
-.profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0; border-top: 1px solid var(--line); }
-.profile-panel { padding: 24px var(--gutter) 28px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.profile-panel.wide { grid-column: 1 / -1; border-right: 0; }
+/* two columns: compact charts left (2 parts), long-name lists right (3 parts); one column
+   when the tab itself is narrower than 960px (follows the Ask panel, not the window) */
+.profile-wrap { container-type: inline-size; border-top: 1px solid var(--line); }
+.profile { display: grid; grid-template-columns: minmax(0, 1fr); }
+.profile-col { display: flex; flex-direction: column; min-width: 0; }
+@container (min-width: 960px) {
+  .profile { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .profile-col + .profile-col { border-left: 1px solid var(--line); }
+}
+.profile-panel { padding: 24px var(--gutter) 28px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .profile-panel-head { display: flex; flex-direction: column; gap: 4px; }
 .profile-panel-head .small { font-size: 15px; }
 .profile-caption { margin: 0; max-width: 72ch; }
-/* ranked rows: label | bar or squares | count (court ladder, statutes, most cited) */
+/* ranked rows: name | bar or squares | count.  Statutes and most cited: the name gets the
+   width and wraps in full; the bar is a short fixed-width cue next to the count. */
 .rank-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.rank-row { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr) 2.5em; gap: 12px; align-items: center; min-height: 36px; font-size: 14px; }
+.rank-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 2em; gap: 12px; align-items: center; min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; line-height: 1.3; }
 .rank-rows > li + li { border-top: 1px solid var(--line); }
-.rank-name { display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; }
-.rank-name.clip { display: block; }
-.rank-name .dot { margin-right: 8px; vertical-align: 1px; }
+.rank-rows.ladder .rank-row { grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 2em; padding-top: 0; padding-bottom: 0; }
+.rank-name { display: flex; align-items: flex-start; gap: 8px; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.rank-name .dot { margin-top: .4em; }
 .rank-n { text-align: right; font-size: 13px; }
 .rank-track { display: block; height: 14px; }
 .rank-track i { display: block; height: 100%; background: var(--ink); border-radius: 0 4px 4px 0; min-width: 3px; }
-.rank-button { width: 100%; background: none; border: 0; padding: 0 4px; font: inherit; color: inherit; }
+.rank-button { width: 100%; background: none; border: 0; padding: 6px 4px; font: inherit; color: inherit; }
 .rank-button:hover, .rank-button.on { background: var(--hover); }
 .rank-button.on .rank-name { font-weight: 650; }
 .link-like { background: none; border: 0; padding: 0; font: inherit; color: inherit; min-height: 36px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
@@ -762,7 +773,6 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 .cited-row summary:hover { background: var(--hover); }
 .cited-row summary .rank-name::before { content: "+"; font-family: var(--mono); color: var(--muted); width: 1em; flex-shrink: 0; }
 .cited-row[open] summary .rank-name::before { content: "−"; }
-.cited-row summary .rank-name { display: flex; overflow: hidden; white-space: nowrap; }
 .cited-list { list-style: none; margin: 0 0 10px 1.5em; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .case-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; background: none; border: 0; padding: 4px 0; text-align: left; min-height: 32px; font-size: 14px; }
 .case-link:hover .case-link-name { text-decoration: underline; text-underline-offset: 3px; }
@@ -782,8 +792,6 @@ button.stack-seg:hover, button.stack-seg.on { outline: 2px solid var(--ink); out
 .cite-list { list-style: none; margin: 0; padding: 0; }
 .cite-list li + li { border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
-  .profile-panel { border-right: 0; }
-  .rank-row { grid-template-columns: minmax(0, 9em) minmax(0, 1fr) 2.5em; }
   .party-grid-row { grid-template-columns: 6.5em repeat(4, minmax(40px, 1fr)); }
   .party-grid { width: 100%; }
 }

@@ -21,7 +21,7 @@ export default function StatuteBars({ rows, total, selected, onStatute }) {
             <button type="button" className={`rank-row rank-button ${on ? "on" : ""}`} aria-pressed={on}
               title={`${r.label}: named in ${n} of these ${total}. ${on ? "Clear the filter" : "Filter all views to them"}`}
               onClick={() => onStatute(on ? null : r.key)}>
-              <span className="rank-name clip">{r.label}</span>
+              <span className="rank-name">{r.label}</span>
               <span className="rank-track"><i style={{ width: `${(n / max) * 100}%` }} /></span>
               <span className="rank-n mono">{n}</span>
             </button>

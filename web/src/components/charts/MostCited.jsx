@@ -10,9 +10,9 @@ export default function MostCited({ rows, total, colorFor, onOpen }) {
         <li key={c.doc_id}>
           <details className="cited-row">
             <summary className="rank-row" title={`Cited by ${by.length} of these ${total}. Open to see which`}>
-              <span className="rank-name clip">
+              <span className="rank-name">
                 <i className="dot" style={{ background: colorFor(c) }} />
-                {c.case_name || c.citation}
+                <span>{c.case_name || c.citation}</span>
               </span>
               <span className="rank-track"><i style={{ width: `${(by.length / max) * 100}%` }} /></span>
               <span className="rank-n mono">{by.length}</span>

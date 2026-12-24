@@ -165,17 +165,17 @@ function CaseRow({ c, on, focusId, color, weight, setFocusId, bands, positions }
         <span className="case-name" role="cell">
           <span className="case-title">
             <i className="dot big" style={{ background: color }} />
-            <span className="clip" title={c.case_name || c.citation}>{c.case_name || c.citation}</span>
+            <span className="wrap-any">{c.case_name || c.citation}</span>
           </span>
           <span className="case-sub">
-            <span className="mono small muted clip">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
+            <span className="mono small muted wrap-any">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
             <span className={`weight w-${weight.key}`} title={weight.note}>{weight.label}</span>
             {oldLaw && <span className="weight w-old" title={`The ${oldLaw.now} replaced the ${oldLaw.name} in ${oldLaw.since}`}>Older law</span>}
           </span>
         </span>
         <span className="case-court" role="cell">
-          <span className="mono clip" title={courtOrPlace(c)}>{c.court_abbrev || c.court || "n/a"}</span>
-          {level && <span className="small muted clip">{level}</span>}
+          <span className="mono wrap-any" title={courtOrPlace(c)}>{c.court_abbrev || c.court || "n/a"}</span>
+          {level && <span className="small muted wrap-any">{level}</span>}
         </span>
         <span className="mono" role="cell">{c.year || ""}</span>
         <span className="case-len" role="cell" title={words ? `${words.toLocaleString()} words` : undefined}>
