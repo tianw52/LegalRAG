@@ -13,7 +13,7 @@ export const GROUP_LABEL = {
   local: "Your province",
   federal: "Federal",
   other: "Other provinces",
-  unknown: "Unknown",
+  unknown: "Court not identified",
 };
 
 export function jurisdictionGroup(code, province) {
@@ -40,7 +40,17 @@ export const PROVINCE_TILES = [
   { code: "NS", label: "NS", name: "Nova Scotia", col: 8, row: 3 },
 ];
 
-// Group label with the exploration's province named ("Saskatchewan", not "Your province").
+// Group label with the exploration's province named: "Your province (BC)".
 export function groupLabel(group, provinceLabel) {
-  return group === "local" && provinceLabel ? provinceLabel : GROUP_LABEL[group];
+  if (group !== "local" || !provinceLabel) return GROUP_LABEL[group];
+  const tile = PROVINCE_TILES.find((t) => t.name === provinceLabel);
+  return `${GROUP_LABEL.local} (${tile?.code || provinceLabel})`;
+}
+
+export function placeName(code) {
+  return code === "federal" ? GROUP_LABEL.federal : PROVINCE_TILES.find((t) => t.code === code)?.name || null;
+}
+
+export function placeInText(code) {
+  return code === "NT" ? "the Northwest Territories" : placeName(code);
 }

@@ -66,8 +66,8 @@ export default function OutcomesTab({
   const statutes = cases.filter((c) => c.doc_type === "statute").length;
   const rows = outcomeRows(cases, split, opts);
   const scale = Math.max(1, ...rows.map((r) => r.n));
-  const totals = OUTCOME_SEGMENTS.map((s) => ({ ...s, n: counted.filter((c) => outcomeSegment(c) === s.key).length }))
-    .filter((t) => t.n);
+  const totals = OUTCOME_SEGMENTS.filter((s) => all.some((c) => outcomeSegment(c) === s.key))
+    .map((s) => ({ ...s, n: counted.filter((c) => outcomeSegment(c) === s.key).length }));
 
   const valid = chosen && rows.some((r) => r.value === chosen.row && r.segments.some((s) => s.key === chosen.segment && s.value));
   const pick = valid ? chosen : defaultPick(rows);
@@ -99,7 +99,7 @@ export default function OutcomesTab({
           ))}
         </dl>
       </section>
-      <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel} />
+      <FilterBar filter={filter} onFilter={setFilter} cases={all} province={province} provinceLabel={provinceLabel} />
 
       <div className="outcomes">
         <section className="outcomes-main">

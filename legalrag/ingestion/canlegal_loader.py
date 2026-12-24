@@ -31,30 +31,65 @@ _COURTS_YAML = Path(__file__).with_name("canlegal_courts.yaml")
 
 
 @functools.lru_cache(maxsize=1)
-def _court_config() -> tuple[dict[str, tuple[str, str]], list[tuple[re.Pattern, str]]]:
+def _court_config() -> dict:
+    """The YAML, with ``rules`` compiled and ``reviewed`` / ``databases`` as {key: court code}."""
     cfg = yaml.safe_load(_COURTS_YAML.read_text(encoding="utf-8"))
-    courts = {code: (name, juris) for code, (name, juris) in cfg["courts"].items()}
-    rules = [(re.compile(pattern), juris) for pattern, juris in cfg["citation_rules"]]
-    return courts, rules
+    return {
+        "courts": {code: (name, juris) for code, (name, juris) in cfg["courts"].items()},
+        "rules": [(re.compile(pattern), juris) for pattern, juris in cfg["citation_rules"]],
+        "reviewed": {citation: code for code, citations in cfg["reviewed_courts"].items() for citation in citations},
+        "years": cfg["reviewed_years"],
+        "databases": {code.lower(): code for code in cfg["courts"]} | cfg["canlii_databases"],
+    }
 
 
 UNKNOWN_JURISDICTION = "unknown"
+_CANLII_DATABASE = re.compile(r"canlii\.org/(?:en|fr)/[a-z]{2}/([a-z]+)/")
 
 
-def resolve_court(original_source: str, citation: str, name: str = "") -> tuple[str | None, str]:
+def court_code(original_source: str, citation: str, url: str | None = None) -> str | None:
+    """The court's code: the dataset's own, else a reviewed one, else from the CanLII address."""
+    cfg = _court_config()
+    if original_source in cfg["courts"]:
+        return original_source
+    if citation in cfg["reviewed"]:
+        return cfg["reviewed"][citation]
+    m = _CANLII_DATABASE.search(url or "")
+    return cfg["databases"].get(m.group(1)) if m else None
+
+
+def resolve_court(original_source: str, citation: str, name: str = "", url: str | None = None) -> tuple[str | None, str]:
     """Return (court name, jurisdiction code) for a dataset row.
 
     Unmatched rows get ``"unknown"`` (not None) so retrieval filters can opt to
     include them explicitly with a ``terms`` query.
     """
-    courts, rules = _court_config()
-    if original_source in courts:
-        return courts[original_source]
+    cfg = _court_config()
+    code = court_code(original_source, citation, url)
+    if code:
+        return cfg["courts"][code]
     haystack = f"{citation} {name}"
-    for pattern, juris in rules:
+    for pattern, juris in cfg["rules"]:
         if pattern.search(haystack):
             return None, juris
     return None, UNKNOWN_JURISDICTION
+
+
+_YEAR = re.compile(r"\b(?:18|19|20)\d\d\b")
+_YEAR_IN_ADDRESS = re.compile(r"/doc/(\d{4})/|-(\d{4})/latest/")
+
+
+def document_year(citation: str, year: int | None, url: str | None = None) -> int | None:
+    """The dataset's year when the citation names one, else a reviewed one or the one in the CanLII address.
+
+    Without a year in the citation the dataset says 2012, which put a 1987 decision in 2012.
+    """
+    if _YEAR.search(citation):
+        return year
+    if (reviewed := _court_config()["years"].get(citation)) is not None:
+        return reviewed
+    m = _YEAR_IN_ADDRESS.search(url or "")
+    return int(m.group(1) or m.group(2)) if m else None
 
 
 class CanLegalRAGBenchLoader(BaseLoader):
@@ -79,21 +114,22 @@ class CanLegalRAGBenchLoader(BaseLoader):
     def _to_document(row: dict) -> RawDocument:
         citation = row["citation"].strip()
         code = row.get("original_source") or "UNKNOWN"
-        court, jurisdiction = resolve_court(code, citation, row.get("name") or "")
-        year = row.get("year")
+        url = row.get("url") or None
+        court, jurisdiction = resolve_court(code, citation, row.get("name") or "", url)
+        year = document_year(citation, row.get("year"), url)
         source_path = f"CanLegalRAGBench/{citation}"
         meta = LegalDocumentMetadata(
             doc_id=doc_id_from_citation(citation, source_path),
             source_path=source_path,
             doc_type="statute" if code == "STATUTE" else "case",
             court=court,
-            court_abbrev=None if code in ("UNKNOWN", "STATUTE") else code,
+            court_abbrev=court_code(code, citation, url),
             citation=citation,
             case_name=row.get("name"),
             year=year,
             # Dataset gives year only; year-precision date keeps range filters usable
             decision_date=date(year, 1, 1) if year else None,
-            url=row.get("url") or None,
+            url=url,
             jurisdiction=jurisdiction,
             extra={"dataset_source": row.get("dataset_source")},
         )

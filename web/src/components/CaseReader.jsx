@@ -14,6 +14,10 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { COURT_LEVELS, OUTCOME_GROUPS, bandOf, statutesOf } from "../lib/cases.js";
 import { GROUP_COLOR, jurisdictionGroup } from "../lib/jurisdiction.js";
+import { authorityOf } from "../lib/authority.js";
+import { oldLawOf } from "../lib/oldLaws.js";
+import { siteOf } from "../lib/links.js";
+import { heatBlocks, nearParts } from "../lib/relevance.js";
 import HighlightedText, { passageMarks } from "./HighlightedText.jsx";
 import Meta from "./Meta.jsx";
 import OutcomeChip from "./OutcomeChip.jsx";
@@ -35,24 +39,50 @@ function decisionRange(card) {
 }
 
 // links: lib/profile.js citationLinks() over the question's cases (none → no panel).
-export default function CaseReader({ focus, caseInfo, passages, bands, province, links, colorFor, onOpenCase }) {
-  const [texts, setTexts] = useState({}); // doc_id → document
+export default function CaseReader({ focus, caseInfo, passages, bands, province, links, colorFor, onOpenCase, question, runDocs, jump, onBack, hidden, onClearFilters }) {
+  const [texts, setTexts] = useState({});
+  const [similar, setSimilar] = useState({});
   const [error, setError] = useState("");
   const markRef = useRef(null);
   const decisionRef = useRef(null);
+  const readerRef = useRef(null);
+  const paneRef = useRef(null);
+  const titleRef = useRef(null);
   const doc = focus ? texts[focus.doc_id] : null;
 
   useEffect(() => {
     if (!focus || texts[focus.doc_id]) return;
     setError("");
-    api.document(focus.doc_id)
+    api.document(focus.doc_id, question)
       .then((d) => setTexts((cur) => ({ ...cur, [focus.doc_id]: d })))
       .catch((e) => setError(e.message));
   }, [focus?.doc_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    markRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!focus || focus.doc_type === "statute" || similar[focus.doc_id]) return;
+    const id = focus.doc_id;
+    api.similarCases(id)
+      .then((r) => setSimilar((cur) => ({ ...cur, [id]: r })))
+      .catch((e) => setSimilar((cur) => ({ ...cur, [id]: { error: e.message } })));
+  }, [focus?.doc_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const box = readerRef.current;
+    const mark = markRef.current;
+    if (!box || !mark) return;
+    const top = box.scrollTop + mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollTo({ top: top - box.clientHeight / 4 });
   }, [doc, focus?.evidence_id]);
+
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!jump || !pane) return;
+    pane.scrollTop = 0;
+    const stacked = pane.getBoundingClientRect().top >= pane.previousElementSibling.getBoundingClientRect().bottom - 1;
+    if (!stacked) return;
+    pane.scrollIntoView({ block: "start" });
+    titleRef.current?.focus({ preventScroll: true });
+  }, [jump]);
 
   if (!focus) return <article className="src-reader"><p className="muted">Pick a case to read it.</p></article>;
 
@@ -61,9 +91,35 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
   const shaded = passages.map((p) => ({ ...p, band: bandOf(p.rerank_score, bands) }));
   const decision = doc ? decisionRange(card) : null;
   const statutes = caseInfo ? statutesOf(caseInfo) : [];
+  const oldLaw = caseInfo && oldLawOf(caseInfo);
+  const weight = authorityOf(caseInfo || focus, province);
+  const near = doc?.relevance ? nearParts(doc.relevance, passages) : [];
+  const heat = doc?.relevance ? heatBlocks(doc.relevance, doc.text.length) : [];
+  const goTo = (start) =>
+    readerRef.current?.querySelector(`[data-near="${start}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  const scrollToStrip = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const reader = readerRef.current;
+    if (!reader) return;
+    const f = Math.min(Math.max((e.clientY - box.top) / box.height, 0), 1);
+    reader.scrollTo({ top: f * reader.scrollHeight - reader.clientHeight / 2, behavior: "smooth" });
+  };
 
   return (
-    <article className="src-reader" aria-live="polite">
+    <article className="src-reader" aria-live="polite" ref={paneRef}>
+      {hidden && (
+        <p className="reader-hidden">
+          Not in the filtered list <button type="button" className="link" onClick={onClearFilters}>Clear filters</button>
+        </p>
+      )}
+      <div className="reader-nav">
+        <button type="button" className="link small reader-back" onClick={onBack}>↑ Back to the list</button>
+        {doc && focus.char_start != null && (
+          <button type="button" className="link small reader-passage" onClick={() => markRef.current?.scrollIntoView({ block: "center" })}>
+            Go to passage {focus.evidence_id} ↓
+          </button>
+        )}
+      </div>
       <header className="reader-head">
         <div className="grow">
           <span className="lbl inline">
@@ -74,9 +130,15 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
               focus.year, focus.evidence_id,
             ]} />
           </span>
-          <h2 className="reader-title">{focus.case_name || focus.citation}</h2>
+          <h2 className="reader-title" ref={titleRef} tabIndex={-1}>{focus.case_name || focus.citation}</h2>
+          <p className="small reader-weight"><b className={`weight w-${weight.key}`}>{weight.label}</b> {weight.note}</p>
+          {oldLaw && (
+            <p className="small reader-weight">
+              <b className="weight w-old">Older law</b> It cites the {oldLaw.name}. The {oldLaw.now} took its place in {oldLaw.since}, so the rule may be different today.
+            </p>
+          )}
         </div>
-        {focus.url && <a className="pill" href={focus.url} target="_blank" rel="noreferrer">CanLII ↗</a>}
+        {siteOf(focus.url) && <a className="pill" href={focus.url} target="_blank" rel="noreferrer">{siteOf(focus.url)} ↗</a>}
       </header>
 
       {!isStatute && card && (
@@ -116,9 +178,29 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
 
       {error && <p className="error small">{error}</p>}
       {!doc && !error && <Pending label="Loading document…" />}
+      {near.length > 0 && (
+        <section className="near-parts" aria-label="Other parts close to the question">
+          <p className="lbl">Also close to your question, not in the sources</p>
+          <ul>
+            {near.map((n) => (
+              <li key={n.start}>
+                <button type="button" className="link small" data-start={n.start} onClick={() => goTo(n.start)}>
+                  {Math.round((n.start / doc.text.length) * 100)}% into the text ↓
+                </button>{" "}
+                <span className="small muted">{doc.text.slice(n.start, n.start + 140).trim()}…</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {doc && (
-        <div className="reader">
-          <div className="minimap" aria-hidden="true">
+        <div className="reader" ref={readerRef}>
+          <div className="minimap" onClick={heat.length ? scrollToStrip : undefined}
+            title={heat.length ? "Darker = closer to your question's topic. Click to jump there." : undefined}
+            aria-hidden="true">
+            {heat.map((h) => (
+              <b key={h.start} className="heat" style={{ top: `${h.top}%`, height: `${h.height}%`, opacity: h.opacity }} />
+            ))}
             {passageMarks(doc.text.length, shaded).map((m) => (
               <i key={m.id} className={`${m.id === focus.evidence_id ? "focus" : ""} ${m.band ? `band-${m.band}` : ""}`}
                 style={{ top: `${m.top}%` }} />
@@ -126,10 +208,11 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
           </div>
           <div className="reader-text">
             <HighlightedText text={doc.text} passages={shaded} focusId={focus.evidence_id} markRef={markRef}
-              decision={decision && { ...decision, ref: decisionRef }} />
+              decision={decision && { ...decision, ref: decisionRef }} near={near} />
           </div>
         </div>
       )}
+      {!isStatute && <SimilarCases found={similar[focus.doc_id]} runDocs={runDocs} />}
     </article>
   );
 }
@@ -152,6 +235,39 @@ function CitationPanel({ cites, citedBy, colorFor, onOpen }) {
         {list(citedBy)}
       </div>
     </div>
+  );
+}
+
+function SimilarCases({ found, runDocs }) {
+  if (!found) return <Pending label="Finding similar cases…" />;
+  if (found.error) return null;
+  if (!found.similar?.length) return null;
+  return (
+    <section className="similar-cases" aria-label="Similar cases">
+      <p className="lbl">Cases that discuss similar things (whole collection)</p>
+      <ul>
+        {found.similar.map((c) => (
+          <li key={c.doc_id}>
+            <div className="similar-head">
+              {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.case_name || c.citation} ↗</a>
+                : <span>{c.case_name || c.citation}</span>}
+              <Meta className="small muted" items={[
+                c.citation, c.card?.court_level && c.card.court_level !== "unknown" && LEVEL[c.card.court_level],
+                c.year, c.card?.outcome?.group && c.card.outcome.group !== "unknown" && GROUP[c.card.outcome.group],
+                runDocs?.has(c.doc_id) && "also in these sources",
+              ]} />
+            </div>
+            {c.pair && (
+              <details>
+                <summary className="small">Why: the closest passages</summary>
+                <p className="small"><span className="lbl">This case</span> {c.pair.this.text}…</p>
+                <p className="small"><span className="lbl">That case</span> {c.pair.other.text}…</p>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -1,16 +1,14 @@
-// Bar chart for a chat "case_stats" view (legalrag/explore/stats.py).
-// Counts are computed by the server, never by the LLM; the values come from the
-// sources' metadata or, for case-card fields, from labels a model read per decision.  One row per value; click a row to see the cases and passages behind it.
-// Horizontal bars: labels (court names) can be long.
-// Split bars (spec.by set): each bar is divided by a second field; colours follow
-// spec.series in a fixed order (never by rank), with a legend; "Other"/"Unknown" are grey.
-// Click a segment to see its cases.
-const SERIES_COLORS = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"]; // Okabe-Ito, colour-blind safe
-const GREY = { Other: "#9C9B94", Unknown: "#CFCEC7" };
+import { COURT_LEVELS, OUTCOME_GROUPS } from "../lib/cases.js";
+
+const SERIES_COLORS = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"];
+const GREY = { Other: "#77766F", Unknown: "#CFCEC7" };
+
+const FIXED = Object.fromEntries([...COURT_LEVELS, ...OUTCOME_GROUPS].filter((v) => v.chart).map((v) => [v.label, v.chart]));
 
 export function seriesColor(series, label) {
   if (GREY[label]) return GREY[label];
-  const named = series.filter((s) => !GREY[s]);
+  if (FIXED[label]) return FIXED[label];
+  const named = series.filter((s) => !GREY[s] && !FIXED[s]);
   return SERIES_COLORS[named.indexOf(label) % SERIES_COLORS.length];
 }
 
@@ -76,7 +74,7 @@ function SplitChart({ spec, selected, onSelect }) {
           <span className="stats-label" title={b.label}>{b.label}</span>
           <span className="stats-track split-track" style={{ width: `${Math.max(4, (b.count / max) * 100)}%` }}>
             {b.segments.map((sg) => {
-              const key = `${b.label} · ${sg.label}`;
+              const key = `${b.label}, ${sg.label}`;
               const on = selected === key;
               return (
                 <button

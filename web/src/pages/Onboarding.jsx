@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { api } from "../api.js";
 import ProvinceTiles from "../components/ProvinceTiles.jsx";
+import { coverageNote } from "../lib/coverage.js";
 
 const STEPS = ["Location", "Familiarity", "Goal", "Topics"];
+
+const NO_PROVINCE = "undisclosed";
 
 // One question per step.  Options come from legalrag/prompts/explore_policy.yaml (GET /api/options).
 export default function Onboarding({ options, profile, onDone, onCancel }) {
@@ -16,7 +19,8 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const provinceLabel = options.provinces.find((p) => p.code === province)?.label || "Choose one";
+  const provinceLabel = options.provinces.find((p) => p.code === province)?.label;
+  const coverage = coverageNote(province, options.documents);
   const nonProvince = options.provinces.filter((p) => p.all_of_canada);
   const chips = [...new Set([...options.interests, ...interests])];
   const isLast = step === STEPS.length - 1;
@@ -31,7 +35,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
     try {
       onDone(
         await api.saveProfile(profile.user_id, {
-          province,
+          province: province || NO_PROVINCE,
           familiarity,
           goal,
           problem_summary: goal === "specific_problem" ? problem : "",
@@ -102,7 +106,8 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
                 ))}
               </div>
               <p className="row wrap baseline">
-                <span className="disp h-s accent">{provinceLabel}</span>
+                <span className={`disp h-s ${provinceLabel ? "accent" : "muted"}`}>{provinceLabel || "Choose one"}</span>
+                {coverage && <span className="muted small coverage">{coverage}</span>}
                 {nonProvince.some((p) => p.code === province) && (
                   <span className="muted small">Sources from every province and federal law.</span>
                 )}

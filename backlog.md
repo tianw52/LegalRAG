@@ -23,7 +23,6 @@ Started 2026-12-21.
 P0 to P7 are built (2026-12-21, see `CODING_SESSION.md`). Review page:
 https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
 - [ ] **Non-chart items:**
-  - a "self-represented party" filter;
   - an evidence-mentions column in the Sources table (the card has `evidence_mentions`;
     `compact_card` doesn't send it yet).
 
@@ -94,8 +93,10 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
   accuracy is 71–86% on `succeeded`.
 - [ ] **A person hand-checks the outcomes.** The 82–89% (group) and 71–86% (succeeded)
   figures were scored by Claude, not yet by a person.
-- [ ] **Court level unknown for 90 cases, jurisdiction unknown for 73 documents.** Map
-  them manually or infer from the text (`canlegal_courts.yaml`).
+- [ ] **A person with legal training checks the courts read from the text** (`reviewed_courts` in
+  `canlegal_courts.yaml`, 59 decisions). One decision, 1981 CARSWELLNS 291, still has no court: its
+  text does not say. An index built before 2026-12-23 needs `scripts/update_courts.py --apply` and
+  `scripts/build_case_cards.py --index`.
 
 ## 4. Experiments and evaluation
 

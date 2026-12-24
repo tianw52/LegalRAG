@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { Dot, Skeleton, SplitBar } from "../components/primitives.jsx";
 import ProgressPanel from "../components/ProgressPanel.jsx";
+import Terms from "../components/Terms.jsx";
+import { authorityOf } from "../lib/authority.js";
 import { FACT_STATUS, factIsOff, runFacts } from "../lib/facts.js";
 import { evidenceIndex, shortModel } from "../lib/exploration.js";
-import { GROUP_COLOR, GROUP_ORDER, groupLabel, jurisdictionGroup } from "../lib/jurisdiction.js";
+import { MAP_HEIGHT, MAP_WIDTH, PROVINCE_PATHS } from "../lib/canadaMap.js";
+import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, jurisdictionGroup } from "../lib/jurisdiction.js";
+import { lawyerPrep, lawyerText, legalAid } from "../lib/lawyer.js";
 import { groupCounts, runDocuments, runPassages, yearSpan } from "../lib/stats.js";
 import Meta from "../components/Meta.jsx";
 
@@ -16,6 +20,8 @@ const ANSWERS = [
 // Overview: what was asked, what the sources say (topic, orientation, the most
 // relevant sources), facts to narrow it down, previews of the other tabs and
 // follow-up questions.  While building, a progress panel sits on top.
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export default function OverviewTab(props) {
   const { run, province, provinceLabel, progress, setTab, onExplore } = props;
   const docs = runDocuments(run);
@@ -38,7 +44,7 @@ export default function OverviewTab(props) {
           <span className="lbl">What the sources say</span>
           <h1 className="disp h-xl">{run.plan?.topic || (run.done ? "Exploration" : "Exploring…")}</h1>
           {run.plan ? (
-            <p className="lead">{run.plan.orientation}</p>
+            <p className="lead"><Terms text={run.plan.orientation} /></p>
           ) : run.viewErrors.plan ? (
             <p className="muted">No summary for this run ({run.viewErrors.plan}).</p>
           ) : (
@@ -48,11 +54,12 @@ export default function OverviewTab(props) {
             <p className="small muted">
               <Meta items={[
                 `Based on ${passages.length} passages from ${docs.length} documents`,
-                main && `Mostly ${groupLabel(main, provinceLabel)}`,
+                main && `Mostly ${main === "local" && provinceLabel ? provinceLabel : GROUP_LABEL[main].toLowerCase()}`,
                 span && (span.min === span.max ? span.min : `${span.min}–${span.max}`),
               ]} />
             </p>
           )}
+          {props.coverage && <p className="small coverage">{props.coverage}</p>}
           <TopSources {...props} docs={docs} />
           {passages.length > 0 && (
             <button type="button" className="btn ghost small ask-cta" onClick={props.onAsk}>
@@ -83,6 +90,8 @@ export default function OverviewTab(props) {
           </ul>
         </section>
       )}
+
+      <BeforeLawyer {...props} />
     </>
   );
 }
@@ -117,6 +126,40 @@ function AskedBand({ run, provinceLabel, onExplore, canWiden, onTrace }) {
           )}
           {onTrace && <button type="button" className="link" onClick={onTrace}>Under the hood</button>}
         </div>
+      </div>
+    </section>
+  );
+}
+
+function BeforeLawyer({ run, province }) {
+  const [copied, setCopied] = useState("");
+  const { questions, facts } = lawyerPrep(run);
+  const aid = legalAid(province);
+  if (!questions.length) return null;
+  const copy = () => navigator.clipboard.writeText(lawyerText(run))
+    .then(() => setCopied("Copied"), () => setCopied("Couldn't copy"));
+  return (
+    <section className="band">
+      <div className="band-label">
+        <h2 className="lbl">Before you see a lawyer</h2>
+        <button type="button" className="link small" onClick={copy}>Copy this list</button>
+        <span className="small muted" role="status">{copied}</span>
+      </div>
+      <div className="band-body lawyer">
+        <div>
+          <h3 className="lbl">Questions to ask</h3>
+          <ul>{questions.map((q) => <li key={q}><Terms text={q} /></li>)}</ul>
+        </div>
+        {facts.length > 0 && (
+          <div>
+            <h3 className="lbl">Be ready to say if each of these is true</h3>
+            <ul>{facts.map((f) => <li key={f.id}><Terms text={f.text} /></li>)}</ul>
+          </div>
+        )}
+        <p className="small muted">
+          This page is not legal advice.
+          {aid && <> If you can't afford a lawyer, start with <a href={aid.url} target="_blank" rel="noreferrer">{aid.name} ↗</a>.</>}
+        </p>
       </div>
     </section>
   );
@@ -166,7 +209,7 @@ function TopSources({ run, docs, province, openEvidence, setTab }) {
                 <span className="top-source-body">
                   <span className="top-source-name">{d.case_name || d.citation}</span>
                   <Meta mono className="small muted"
-                    items={[d.doc_type === "statute" ? "Statute" : "Decision", d.citation, d.court_abbrev || d.court, d.year]} />
+                    items={[d.doc_type === "statute" ? "Statute" : "Decision", d.citation, d.court_abbrev || d.court, d.year, authorityOf(d, province).label]} />
                   {first && <span className="clamp-2 small top-source-snippet">{first.text}</span>}
                 </span>
                 <span className="go" aria-hidden="true">→</span>
@@ -222,7 +265,7 @@ function NarrowDown({ run, setAnswer, setTab }) {
                 </div>
                 {a && a !== "unsure" && (
                   <p className="small narrow-effect">
-                    {factIsOff(f, run.answers) ? <><b className="accent">If not → </b>{f.if_changed}</> : f.why_it_matters}
+                    {factIsOff(f, run.answers) ? <><b className="accent">If not → </b><Terms text={f.if_changed} /></> : <Terms text={f.why_it_matters} />}
                   </p>
                 )}
               </li>
@@ -255,8 +298,20 @@ function KeepExploring({ run, progress, setTab, docs, groups, span, province }) 
     {
       id: "sources",
       title: "Sources",
-      note: docs.length ? [`${docs.length} documents`, `${cases} cases`, `${docs.length - cases} statutes`] : null,
+      note: docs.length ? [plural(docs.length, "document"), plural(cases, "case"), plural(docs.length - cases, "statute")] : null,
       art: <SplitBar height={18} parts={GROUP_ORDER.map((g) => ({ value: groups[g], color: GROUP_COLOR[g] }))} />,
+    },
+    {
+      id: "profile",
+      title: "Case profile",
+      note: cases ? ["How long, which court, who the parties are"] : null,
+      art: <DotsArt docs={docs} province={province} />,
+    },
+    {
+      id: "outcomes",
+      title: "Outcomes",
+      note: cases ? ["How the cases ended and who won"] : null,
+      art: <BarsArt />,
     },
     {
       id: "timeline",
@@ -269,6 +324,18 @@ function KeepExploring({ run, progress, setTab, docs, groups, span, province }) 
       title: "Relations",
       note: run.plan ? (maps.length ? maps : ["No extra maps needed here"]) : null,
       art: <RelationsArt n={maps.length} />,
+    },
+    {
+      id: "place",
+      title: "Case map",
+      note: docs.length ? ["Which province or court each source is from"] : null,
+      art: <PlacesArt docs={docs} province={province} />,
+    },
+    {
+      id: "map",
+      title: "Similar cases",
+      note: docs.length ? ["Your sources among all documents"] : null,
+      art: <NearbyArt />,
     },
   ];
   return (
@@ -300,11 +367,53 @@ function FactsArt({ facts, answers }) {
   );
 }
 
+function DotsArt({ docs, province }) {
+  return (
+    <svg viewBox="0 0 200 44" preserveAspectRatio="xMinYMid meet" className="card-svg">
+      {docs.slice(0, 30).map((d, i) => (
+        <circle key={d.doc_id} cx={8 + (i % 15) * 13} cy={i < 15 ? 14 : 32} r="4.5" fill={GROUP_COLOR[jurisdictionGroup(d.jurisdiction, province)]} />
+      ))}
+    </svg>
+  );
+}
+
+function BarsArt() {
+  return (
+    <svg viewBox="0 0 200 44" preserveAspectRatio="xMinYMid meet" className="card-svg">
+      {[[130, "var(--won-brought)"], [90, "var(--won-answered)"], [40, "var(--won-partly)"]].map(([w, c], i) => (
+        <rect key={c} x="0" y={2 + i * 15} width={w} height="10" fill={c} />
+      ))}
+    </svg>
+  );
+}
+
+function PlacesArt({ docs, province }) {
+  const has = new Set(docs.map((d) => d.jurisdiction));
+  return (
+    <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} preserveAspectRatio="xMinYMid meet" className="card-svg map-art">
+      {Object.entries(PROVINCE_PATHS).map(([code, d]) => (
+        <path key={code} d={d} fill={has.has(code) ? GROUP_COLOR[jurisdictionGroup(code, province)] : "var(--line-strong)"} />
+      ))}
+    </svg>
+  );
+}
+
+function NearbyArt() {
+  const rest = [[12, 30], [28, 12], [44, 34], [62, 20], [88, 36], [120, 8], [138, 30], [152, 16], [170, 34], [186, 12]];
+  return (
+    <svg viewBox="0 0 200 44" preserveAspectRatio="xMinYMid meet" className="card-svg">
+      {rest.map(([x, y]) => <circle key={x} cx={x} cy={y} r="3" fill="var(--unknown)" />)}
+      {[[92, 14], [108, 24], [80, 26]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="5" fill="var(--federal)" />)}
+      <path d="M96 20 l6 6 l-6 6 l-6 -6 z" fill="var(--ink)" />
+    </svg>
+  );
+}
+
 function TimelineArt({ docs, span, province }) {
   if (!span) return null;
   const per = {};
   return (
-    <svg viewBox="0 0 200 44" className="card-svg">
+    <svg viewBox="0 0 200 44" preserveAspectRatio="xMinYMid meet" className="card-svg">
       <line x1="0" y1="40" x2="200" y2="40" stroke="var(--ink)" strokeWidth="1" />
       {docs.filter((d) => d.year).map((d) => {
         const x = 8 + ((d.year - span.min) / Math.max(1, span.max - span.min)) * 184;
@@ -321,7 +430,7 @@ function TimelineArt({ docs, span, province }) {
 function RelationsArt({ n }) {
   const spokes = [[30, 10], [28, 36], [170, 8], [172, 34], [100, 4]].slice(0, Math.max(2, n + 2));
   return (
-    <svg viewBox="0 0 200 44" className="card-svg">
+    <svg viewBox="0 0 200 44" preserveAspectRatio="xMinYMid meet" className="card-svg">
       {spokes.map(([x, y], i) => <line key={i} x1="100" y1="22" x2={x} y2={y} className="ln" />)}
       <circle cx="100" cy="22" r="9" fill="var(--local)" />
       {spokes.map(([x, y], i) => <circle key={`c${i}`} cx={x} cy={y} r="4.5" fill={i % 2 ? "var(--federal)" : "var(--ink)"} />)}

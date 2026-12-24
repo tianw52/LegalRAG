@@ -45,8 +45,13 @@ Explore-specific settings (`EXPLORE_*` in `.env`, see `legalrag/core/config.py`)
 | `ingestion/canlegal_loader.py` | Loads `documents.json`; court/jurisdiction from `canlegal_courts.yaml`; `download_dataset()` |
 | `explore/engine.py` | `ExplorationEngine`: one exploration → event stream; document reader |
 | `explore/views.py` | Built-in views, LLM agents (`_agent`, `run_agent`, `formulate`), `ground()` evidence check |
-| `explore/chat.py`, `chat_agent.py`, `chat_tools.py` | Chat panel: streaming, agent + actions, answer check |
+| `explore/legal_test.py` | Legal tests: the model writes each question with its yes and its no; this makes the tree the page draws, swaps answers the model wrote the wrong way round and leaves out questions that change nothing |
+| `explore/chat.py`, `chat_agent.py`, `chat_tools.py`, `answer_text.py` | Chat panel: streaming, agent + actions, answer check. The check reads every cited sentence against its own passages (`chat_agent.verify`) and keeps, corrects or removes it; the panel lists what it changed |
 | `explore/stats.py` | Case counts for chat charts (metadata, plus court level and outcome from the case cards) |
+| `explore/charts.py` | Chat charts as Vega-Lite specs from fixed templates; picks a form the counts can carry (timeline, heatmap, share bar) and fixed colours per value; data from `stats.py` |
+| `explore/timing.py` | Step timing for the chat's progress list: durations per step and model, wait estimates |
+| `explore/semantic.py` | Views from the stored passage vectors: per-part relevance in the case reader, similar cases, the Similar cases map (`scripts/build_case_vectors.py`) |
+| `explore/authority.py` | How much weight a court in the user's province gives a source (must follow, usually followed, can help); goes into the header of every passage the chat reads. Same rules as `web/src/lib/authority.js` |
 | `explore/schemas.py` | `Evidence` / `View` envelopes + LLM output schemas (field names match the Demo renderers) |
 | `explore/profile.py` | `UserProfile`, `ProfileStore` (JSON files, dev only), onboarding options |
 | `api/app.py` | FastAPI endpoints |
@@ -96,6 +101,7 @@ Items marked ✅ were decided in the 2026-10-12 session; the others are open.
 2. **Prompts** (`legalrag/prompts/explore_views.yaml`): all are first drafts. Review:
    - `preamble`: the grounding rules and the no-advice rule.
    - `fact_toggle`: 4–8 facts, statuses stated / assumed / unknown.
+   - `planner`: also writes `lawyer_questions` (3–4), shown on the Overview under "Before you see a lawyer".
    - `planner`: the orientation is ≤2 neutral sentences. This is the only prose shown; confirm it's acceptable for "no answer generation".
    - Each catalog builder: node and item counts, and vocabularies.
 3. **View catalog** (`catalog:` in the same file, plus `ADHOC_OUTPUTS` in `schemas.py`). Which ad-hoc kinds to offer: concept_map, comparison, legal_test, rule_hierarchy, process_flow, scenario_timeline. Add new ones here, plus a renderer.
@@ -131,7 +137,7 @@ Items marked ✅ were decided in the 2026-10-12 session; the others are open.
     - The backend needs a persistent machine running OpenSearch, the embedder, the reranker and an LLM endpoint; Netlify can't host it.
     - Candidates: an Alliance Cloud persistent VM (needs a PI request through RAS), an SFU CS server-room host (request via CSTS), or the lab machine for dev only (firewalled, reachable by SSH tunnel).
 15. **Ingest speed.** ✅ Build on the lab 4090 and restore by snapshot ([lab_ingestion.md](lab_ingestion.md)).
-16. **Demo renderers.** `web/src/vendor/` is a copy of `Demo/js/viz-renderers.js` and its CSS. Agree with Reyhaneh on a single source of truth.
+16. **Demo renderers.** ✅ `DemoViz.jsx` draws comparisons and concept maps with `web/src/vendor/`, the copy of `Demo/js/viz-renderers.js`, and trees, rules, procedures and stories as numbered steps (`OutlineView`).
 17. **Reranker.** ✅ Qwen3-Reranker-0.6B (`EXPLORE_RERANKER_MODEL`). On 8 benchmark queries it kept 28 of the 35 ground-truth documents found by retrieval in its top 20; ms-marco kept 25. Open:
     - The task instruction (`explore_policy.yaml → reranker.instruction`).
     - Latency: about 28 s per 60 candidates on the M2, against about 1 s for ms-marco. Use 4B/8B on the lab GPU, or lower `retrieval.top_k` on the laptop.

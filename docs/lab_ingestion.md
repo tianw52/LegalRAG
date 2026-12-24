@@ -146,6 +146,29 @@ python scripts/build_case_cards.py --index --snapshot canlegal-cases-v4   # + a 
 ```
 Bump the snapshot suffix when the extraction changes (`CARD_VERSION` in `case_cards.py`).
 
+## Correcting courts, jurisdictions and years
+
+After a change in `legalrag/ingestion/canlegal_courts.yaml`, an existing index can be corrected
+without embedding again:
+```bash
+python scripts/update_courts.py            # shows what would change
+python scripts/update_courts.py --apply    # index and data/app/case_vectors.npz
+python scripts/build_case_cards.py --index # the cards hold the court and the date too
+```
+Restart the API afterwards. Take a new snapshot if other machines restore from it.
+
+## Case vectors ("Cases that discuss similar things", Similar cases)
+
+One vector per document (the mean of its passage vectors) plus a 2D t-SNE layout, for the case
+reader's "Cases that discuss similar things" and the Similar cases tab
+(`legalrag/explore/semantic.py`). It reads the vectors already stored in `canlegal-qwen3`, so it
+needs that index but no GPU; it takes under a minute.
+```bash
+python scripts/build_case_vectors.py     # → data/app/case_vectors.npz (about 2 MB)
+```
+Rebuild it after re-ingesting or changing the embedding model. Without the file the app still
+runs; those two features say they are unavailable. The reader's relevance strip needs no file.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -154,4 +177,5 @@ Bump the snapshot suffix when the extraction changes (`CARD_VERSION` in `case_ca
 | `Query vector has invalid dimension: 768. Dimension should be: 1024` at query time | The API embedder doesn't match the index. Check `EXPLORE_EMBEDDING_MODEL`. Never set `populate_by_name` on `ExploreSettings`: it makes `.env`'s `EMBEDDING_MODEL` leak in. |
 | Restore error: `index with same name already exists` | `curl -X DELETE localhost:9200/canlegal-qwen3` first, or restore with `"rename_pattern"`/`"rename_replacement"`. |
 | `AccessDeniedException` writing snapshots (lab) | `~/opensearch-snapshots` must be writable by the user running OpenSearch (`twa174`). |
+| Searches that return vectors fail with `already_closed_exception` after reading many vectors | Seen on OpenSearch 3.4 with the k-NN derived source after a scroll over the vectors. `curl -XPOST localhost:9200/canlegal-qwen3/_close` then `_open` fixes it; `build_case_vectors.py` pages with `search_after` and does not trigger it. |
 | Ingest is slow on the lab | Check the GPU is used: `python -c "import torch; print(torch.cuda.is_available())"`, and look at `nvidia-smi` during the run. |

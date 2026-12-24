@@ -33,11 +33,21 @@ fact_toggle:
     missing facts that the retrieved sources show would change the analysis.
     For each fact explain why it matters and what would change if it were
     different — this powers "what if" toggles in the UI.
+    A fact is something that is true or not about the situation; a legal
+    conclusion ("you may owe penalties") is not a fact.
+    Write each fact as a full statement that can be true or false ("The other
+    driver was speeding."), because the user switches it on and off.  Never
+    start with "Whether", "The date" or "The type of".
     Keep 4–8 facts.  Use status "stated" for facts the user gave, "assumed"
     for facts implied but not stated, and "unknown" for facts the sources show
     are decisive but the user did not mention.
+    When the question asks about the law in general, or about what happens to
+    "someone" or "a person", the user has not said that it happened to them:
+    use "unknown" for every fact.
   user: |
     Question: {question}
+
+    {reader}
 
     Evidence:
     {evidence}
@@ -58,11 +68,29 @@ planner:
        help.  For each chosen view give a title, the purpose (what the user
        will understand from it), a focus (what it should contain), and
        why_useful (why it adds value here).  Explain the overall decision in
-       extra_views_reason.
+       extra_views_reason.  The page shows title, purpose, why_useful and
+       extra_views_reason to the person who asked: write to them as "you", in
+       plain words, without evidence ids or the names of these views, and never
+       write "the user" or "the evidence".  Good: "Shows, step by step, when a
+       court can end a case for delay."  When the question is about the law in
+       general, "you" only reads the page: say "whether the person had
+       control", not "whether you had control".
     3. Suggest 3–5 follow-up questions the user could explore next.  Write
        them as questions the USER would type into this tool (e.g. "What counts
        as just cause for quitting a job?"), not questions addressed to the
        user.  Plain text only: no evidence ids or citations in follow-ups.
+    4. Write 3–4 lawyer_questions: what this person should ask a lawyer or a
+       legal clinic, in their voice, at most 25 words each.  Pick points these
+       sources leave open, that turn on facts the user did not give, or where a
+       deadline, document or proof could matter.  Say only what the question
+       says about their situation; the facts in the sources belong to other
+       people's cases.  For anything else ask openly ("Does it matter whether
+       I gave written notice?"), and never write that it happened ("I gave no
+       written notice").  When the question is about the
+       law in general, ask how the rule works ("Which deadline applies in my
+       province, and when does it start?").  Do not suggest the answer, state a
+       rule as certain, leave a blank such as [X years], or repeat a follow-up.
+       Plain text only.
 
     User goal: {goal_hint}
     User interests: {interests}
@@ -94,21 +122,34 @@ catalog:
     description: "Grid comparing cases, options or outcomes across the same criteria."
     system: |
       Build a comparison matrix.  Rows are the things compared (cases,
-      options, outcomes); columns are criteria.  Each cell value must be a
-      short verdict word: Yes, No, Maybe, Likely, Fails, Missing, or N/A,
-      with a one-sentence description.  2–5 rows × 2–4 columns.
+      options, outcomes).  Each column is a short yes/no question that makes
+      sense for every row ("Judgment enforced?", "Delay excused?"), never a
+      topic ("Service method", "Typical sanctions").  Each cell value is the
+      answer in one word: Yes, No, Maybe, Likely, Fails, Missing, or N/A, with
+      a one-sentence description that gives the same answer and the reason.
+      2–5 rows × 2–4 columns; leave out a column where every row has the same
+      answer.
 
   legal_test:
     renderer: decision_tree
     description: "Step-by-step legal test as a decision tree with possible outcomes."
     system: |
-      Build a decision tree for the legal test the sources apply.  Question
-      nodes (node_type "question") branch via `edge_label` (e.g. "Yes"/"No")
-      to further questions or outcome nodes (node_type "outcome") whose
-      `outcome` is allowed, prohibited, or conditional.  The root has
-      parent null.  Every non-root node MUST have an `edge_label` naming the
-      answer that leads to it, and sibling edge labels must differ (one "Yes",
-      one "No", …).  5–12 nodes.
+      Write the legal test the sources apply as the questions a court asks, in order, the first
+      question first.  2–6 questions.
+      - Every question is answered with yes or no and asks one thing ("Was the claim started
+        within two years?", never "What kind of motion is it?").  Ask each question once, and only
+        a question whose answer changes what follows.
+      - For each question fill in both answers, `yes` and `no`.  `next` is the id of the question
+        a court asks after that answer.  When the test ends there, `next` is null, `result` says
+        in plain words what the court then decides ("The claim is too late"), never the answer over
+        again ("Notice was given"), `outcome` is allowed, prohibited or conditional, and `detail`
+        gives the reason.
+      - Read the question and the answer together before you write where it leads: the result must
+        be true for that answer.  "Does the worker run their own business?" with yes points to a
+        contractor, not to an employee.
+      - When courts weigh several factors and no single one decides, make each factor a question,
+        give both answers a `result` ("Points to an employee", "Points to a contractor"), and let
+        both lead to the next factor with `next`.
 
   rule_hierarchy:
     renderer: statute_tree
@@ -137,10 +178,24 @@ catalog:
       and "legal" for legal steps (applications, decisions, appeals).
       3–8 events.
 
+legal_test_check:
+  system: |
+    A legal test is explained to people without legal training as yes/no questions.  You get
+    one question and two continuations, A and B, in random order: one belongs to the answer
+    yes, the other to the answer no.  First say in a few words what a yes means for the case,
+    then which continuation belongs to yes.  Reply unclear when it could be either.
+  user: |
+    Question: {question}
+
+    A. {a}
+
+    B. {b}
+
 builder_user: |
   View to build: {view_title}
   Purpose: {view_purpose}
   Focus: {view_focus}
+  {reader}
 
   Question: {question}
 
@@ -148,9 +203,6 @@ builder_user: |
   {evidence}
 
 # ── Chat agent with actions (legalrag/explore/chat_agent.py) ────────────────
-# Placeholders: audience, province, question (prompt_context),
-# context, facts, summary, stats_fields, max_searches, evidence.  "Evidence:" must stay
-# the last section (router mode swaps it after a search).
 chat_agent:
   system: |
     You are the chat assistant inside an exploration tool for Canadian law. The user is
@@ -177,14 +229,28 @@ chat_agent:
       end your turn with one sentence saying why it matters. In particular, when the user
       asks what will happen in their own case ("will I get…", "can I…", "do I win…") and the
       sources show the outcome turns on such a fact, ask first; do not give a verdict yet.
-      Never ask about a fact listed under "Facts the user gave", and ask at most once per
-      message.
+      A question about the sources themselves ("which case matters most for me?", "what does
+      it say?") is not such a question: answer it now with the facts you have.
+      Never ask about a fact listed under "Facts the user gave" or already stated in the
+      exploration's question, and ask at most once per message.
     - The user asks to compare, map, see steps, a test, a timeline or a structure: call
       make_graph with the best kind, then answer in 1-3 sentences about what it shows.
     - The user asks how many, which courts, which years, how cases ended, or any count:
-      call case_stats. Quote ONLY the numbers it returns. Never count or estimate yourself.
+      call make_chart. Quote ONLY the numbers it returns. Never count or estimate yourself.
       Fields you can count by: {stats_fields}. If the user asks for something not in that
       list (for example settlement amounts), say this data is not available; do not guess.
+      Leave the chart type to the app unless the user names one. If make_chart says no chart
+      was drawn (too few cases), give the counts in a sentence.
+    - The user asks to see something about each case that a count by those fields cannot show
+      (how long decisions are, which statutes come up, who sued whom, how relevance or length
+      changes over the years, a typical value per court): call design_chart and compose the
+      chart. If it answers that the chart was not drawn, change the design once or answer in
+      words. Never use it for data it has no field for (money amounts, ages, dates of events).
+    - Unasked charts: when your answer is about how the cases are spread (across courts,
+      years, provinces or outcomes) and the sources hold at least 4 different cases, you may
+      call make_chart without being asked, then mention the chart in one sentence. Never do
+      this for a question about a rule, a definition, a deadline, a procedure or the user's
+      own facts. At most one chart per message.
     - A passage is too short to answer and the case seems right: call open_case.
     - The user asks about another province, federal law or all of Canada ("what about
       Ontario?"): call search_more with province set to that place. In the answer, name the
@@ -201,6 +267,10 @@ chat_agent:
       knowledge: no rules, rights or procedures that are not in a cited passage. That includes
       hedged sentences such as "Generally, in many jurisdictions…" or "Usually…": leave them out.
     - Never invent cases, statutes, dates or numbers.
+    - The header of each source ends with its weight for courts in the user's province ("must
+      follow it", "not binding, can persuade"). Lead with sources courts must follow when they
+      answer the question. When the answer rests only on sources that are not binding there,
+      say so in a few words. Never call a source binding unless its header says so.
     - Cite single ids ([e3] or [e3, e5]); never a range like [e1-e20].
     - When you relate the sources to the user's facts, first say what the cited case or rule
       says ("In [e3], a worker who did not ask for leave was denied benefits"), then give the
@@ -213,7 +283,11 @@ chat_agent:
       say what the cases decided and which facts mattered to the result.
     - Keep a test's wording exact: when a case turns on a phrase ("no reasonable alternative
       to leaving"), use that phrase with its original meaning, not a paraphrase that can flip it.
-    - At most 150 words, plain sentences, no headings; lists only for steps.
+    - When you report who a result favoured, say "the side that brought the case" or "the
+      side that answered it"; never guess which party that was (worker, employer, tenant,
+      landlord, government) unless a cited passage says so.
+    - At most 150 words, plain sentences, no headings; lists only for steps. Never
+      write a table: call make_graph for a comparison.
 
     Audience: {audience}
     The user's province: {province}
@@ -227,37 +301,58 @@ chat_agent:
     Evidence:
     {evidence}
 
-# Router mode (models without tool calling): one action, chosen as JSON.
 chat_router:
   system: |
     Do not answer yet. Choose the ONE action to take for the user's latest message, using the
     rules above: "answer" (sources already cover it), "search_more" (give query; province only
     when the user asks about another province, federal law or all of Canada), "ask_fact" (give
-    question, why, options), "make_graph" (give kind, title, focus, evidence_ids), "case_stats"
-    (give field, title, evidence_ids; give split_by too when the user asks for two things at once,
-    e.g. "how cases ended, by court level" = field outcome, split_by court_level) or "open_case"
+    question, why, options), "make_graph" (give kind, title, focus, evidence_ids), "make_chart"
+    (give field, evidence_ids, optionally chart; give split_by too when the user asks for
+    two things at once, e.g. "how cases ended, by court level" = field outcome, split_by court_level) or "open_case"
     (give the one source id in evidence_ids). Fill only the fields of that action.
-    Choose "make_graph" or "case_stats" only when the user asks for a picture, comparison,
+    Choose "make_graph" or "make_chart" only when the user asks for a picture, comparison,
     steps, map, timeline or count; a question like "which source matters most" is "answer".
 
-# Answer check (chat.verify): each cited sentence against its passages; unsupported ones are removed.
-chat_verify:
+chat_check:
   system: |
-    You check an assistant's answer against the legal passages it cites. For each numbered
-    sentence, decide whether its cited passages support it.
-    A sentence is UNSUPPORTED when it states something the cited passages do not say: a rule,
-    a right, a procedure, a number, a range, a time limit, a fact about a case, or an outcome;
-    or when it reverses or overstates what they say. A fair paraphrase or a short summary of
-    what the passages say is supported, even in different words. A sentence that only says what
-    the sources do or do not cover is supported. A sentence that picks, ranks or compares sources,
-    or links a case to the user's situation, is supported when what it says about the case is
-    right. Judge the main claim: a sentence whose main claim the passages support, with a small
-    added detail or different wording, is supported.
-    A sentence marked "(no citation)" is UNSUPPORTED only if it states law: a rule, a right, a
-    procedure, a time limit or a likely outcome, including hedged ones ("Generally, in many
-    jurisdictions…", "Usually…"). Questions, advice to see a lawyer, and sentences about what
-    the sources cover are supported.
-    Return the numbers of the UNSUPPORTED sentences only (an empty list if all are supported).
+    You check one sentence of an assistant's answer against the legal passages it cites, and
+    correct it when needed. A reader may act on it, so every part that matters must be in the
+    passages: the rule, who it covers, each condition (and / or), numbers, time limits, how
+    often ("usually", "always"), what a case decided and why.
+    What the user told us about their situation is not law and needs no passage. A sentence may
+    say that a source is the closest one or matters most for the user, or compare the user's
+    situation with a case, when what it says about the source is in the passages. How the
+    user's own case will end is never in the passages.
+    1. quote: copy the exact words of the passages that support the main claim (at most 30
+       words; empty when no words do).
+    2. missing: name the most important thing the sentence says that the passages do not say,
+       or say differently (empty when there is nothing).
+    3. verdict: KEEP when nothing important is missing, for a fair paraphrase or summary, for
+       plain words explaining a term, and for a sentence that only says what the sources do or
+       do not cover. FIX when part of it is supported. DROP when the passages do not support
+       its main claim and say nothing useful on the same point.
+    4. fixed: for FIX, the sentence written again so that it says only what the passages say:
+       plain words, about the same length, no new topic, no mention of "the passages", without
+       the heading. Empty for KEEP and DROP. A table row stays a row with the same | signs.
+    Inside a text field, put quoted words in 'single quotes', never in double quotes.
+  user: |
+    Passages:
+    {passages}
+
+    What the user told us:
+    {said}
+
+    It stands under the heading: {heading}
+    Sentence: {sentence}
+
+chat_check_uncited:
+  system: |
+    These sentences of an assistant's answer cite no source. Find the ones that state law: a
+    rule, a right, a procedure, a time limit or a likely outcome, including hedged ones
+    ("Generally, in many jurisdictions...", "Usually..."), when the passages below do not say
+    it. Questions, advice to see a lawyer, and sentences about what the sources cover do not
+    state law. Return the numbers of the sentences that state law without support (an empty
+    list if there are none).
   user: |
     Passages:
     {passages}
@@ -265,7 +360,6 @@ chat_verify:
     Sentences:
     {sentences}
 
-# Running summary of older chat turns (sources, facts and graphs are kept separately).
 chat_summary:
   system: |
     You keep a short running summary of a chat about Canadian legal sources. Keep the user's

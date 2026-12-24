@@ -4,13 +4,14 @@
 // ("strong" | "related" | "weak") shades the mark by relevance.
 // decision: optional {start, end, ref}: the sentence stating the result
 // (case outcome quote), marked so "Jump to the decision" can scroll to it.
-export default function HighlightedText({ text, passages, focusId, markRef, decision }) {
+export default function HighlightedText({ text, passages, focusId, markRef, decision, near }) {
   const ranges = passages
     .filter((p) => p.char_start != null && p.char_end != null)
     .map((p) => ({ start: p.char_start, end: p.char_end, id: p.evidence_id, band: p.band }));
   if (decision && decision.start != null) {
     ranges.push({ start: decision.start, end: decision.end, id: null, decision: true });
   }
+  (near || []).forEach((n) => ranges.push({ start: n.start, end: n.end, id: null, near: true }));
   ranges.sort((a, b) => a.start - b.start);
   const out = [];
   let pos = 0;
@@ -18,7 +19,9 @@ export default function HighlightedText({ text, passages, focusId, markRef, deci
     const start = Math.max(r.start, pos);
     if (start >= r.end) return; // fully inside a previous range
     if (start > pos) out.push(text.slice(pos, start));
-    if (r.decision) {
+    if (r.near) {
+      out.push(<mark key={i} className="near" data-near={r.start}>{text.slice(start, r.end)}</mark>);
+    } else if (r.decision) {
       out.push(<mark key={i} className="decision" ref={decision.ref}>{text.slice(start, r.end)}</mark>);
     } else {
       const focus = r.id === focusId;

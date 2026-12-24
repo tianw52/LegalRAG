@@ -99,6 +99,9 @@ cases:
   passages_per_case: 3        # dedup: at most this many of the kept chunks per case → evidence e1..eN
   cards_index: canlegal-cases # case cards (scripts/build_case_cards.py); missing → no card data
 
+semantic:
+  case_vectors: data/app/case_vectors.npz   # scripts/build_case_vectors.py; missing → no similar cases / map
+
 # ── Case judge: LLM rerank (legalrag/explore/judge.py; plan §1, §3) ───────────
 case_judge:
   candidates: 40              # top cases (by best passage score) judged, one parallel call each; 40 covers every case
@@ -155,6 +158,9 @@ llm:
   output_mode: native
   temperature: 0
   retries: 2
+  quotes_rule: >-
+    Inside a text field, put quoted words in 'single quotes'. Never write a double quote inside a
+    text: it ends the field and cuts your sentence.
   # Output cap per LLM call (tokens).  Real view outputs are ~1k tokens; at
   # temperature 0 the model occasionally loops (repeated JSON or whitespace) until
   # the 16k context is full, and the retry then overflows it (seen on demos 323, 928).
@@ -169,10 +175,7 @@ llm:
   # the model after invalid JSON).  Keep low: a retried local call re-queues.
   http_retries: 1
 
-# ── Chat (legalrag/explore/chat.py, chat_agent.py, chat_tools.py) ───────────
 chat:
-  # tools = model chains actions by tool calling (vLLM needs --enable-auto-tool-choice);
-  # router = one action per message chosen as JSON (works on any server).
   mode: tools
   max_passages: 20          # passages in the prompt: the viewed case's first, then by rank
   llm_timeout_s: 90         # per LLM read in chat; a stuck server → error event + Try again
@@ -180,7 +183,7 @@ chat:
   max_output_tokens: 1500    # chat answers only (a runaway list once reached 12,000 characters)
   max_answer_chars: 6000     # longer answers are cut at a paragraph break with a note
   verify_uncited_words: 8   # uncited sentences this long are checked too (law from general knowledge)
-  verify: true              # check cited sentences against their passages after the answer; drop unsupported ones
+  verify: true              # check each cited sentence against its passages after the answer; correct or drop it
   stream: true              # send answer text as it is written (delta events)
   max_tool_calls: 4          # actions per message (search, ask, graph, stats, open)
   max_searches: 2            # search_more calls per message
@@ -190,5 +193,3 @@ chat:
   max_history: 8             # recent turns sent verbatim; older ones are summarised
   prompt_passage_chars: 1200 # passage text shown to the chat model per source
   open_case_chars: 5000      # text read around a passage by open_case
-  # Optional per-case fields (outcome, court_level, area_of_law) for stats charts:
-  # JSONL keyed by doc_id.  Missing file → only index metadata can be counted.

@@ -5,7 +5,7 @@ import { GROUP_COLOR, jurisdictionGroup } from "../lib/jurisdiction.js";
 import { runCounts, runDocuments, yearSpan } from "../lib/stats.js";
 import Meta from "../components/Meta.jsx";
 
-// Home: ask a question, try a benchmark question, revisit this session's explorations.
+// Home: ask a question, try an example question, revisit this session's explorations.
 export default function Home({ header, profile, provinceLabel, allCanada, runs, onExplore, onExample, onOpenRun }) {
   const [question, setQuestion] = useState("");
   const [examples, setExamples] = useState([]);
@@ -66,7 +66,7 @@ export default function Home({ header, profile, provinceLabel, allCanada, runs, 
 
         {examples.length > 0 && (
           <section className="band">
-            <h2 className="lbl band-label">Try a benchmark question</h2>
+            <h2 className="lbl band-label">Try an example question</h2>
             <ol className="rows">
               {examples.map((ex, i) => {
                 const federal = ex.kind === "federal";

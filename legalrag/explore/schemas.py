@@ -9,11 +9,25 @@ Two groups:
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import re
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
-EvidenceIds = list[str]
+
+def plain_ids(ids: list[str]) -> list[str]:
+    """Evidence ids as the app writes them: models also write "[e1]" and "e1, e4"."""
+    parts = (part.strip(" []()\"'") for i in ids for part in i.split(","))
+    return list(dict.fromkeys(p for p in parts if p))
+
+
+def without_blanks(questions: list[str]) -> list[str]:
+    """Questions a reader can use as they are; "... my reason, such as [insert reason]" is not one."""
+    return [q for q in questions if not re.search(r"\[[^\]]*\]|_{3,}", q)]
+
+
+Questions = Annotated[list[str], AfterValidator(without_blanks)]
+EvidenceIds = Annotated[list[str], AfterValidator(plain_ids)]
 _EV_DESC = 'Evidence ids supporting this item, e.g. ["e1", "e4"], or ["q"] if only from the question.'
 
 
@@ -34,6 +48,7 @@ class Evidence(BaseModel):
     case_name: str | None = None
     court: str | None = None
     court_abbrev: str | None = None
+    court_level: str | None = None
     jurisdiction: str | None = None
     year: int | None = None
     doc_type: str | None = None
@@ -121,21 +136,25 @@ AdHocKind = Literal[
 class PlannedView(BaseModel):
     kind: AdHocKind
     title: str = Field(description="Short title shown above the view.")
-    purpose: str = Field(description="One sentence: what the user will understand from this view.")
+    purpose: str = Field(description="One sentence to the reader (\"you\"): what this view shows.")
     focus: str = Field(description="What the view should contain.")
-    why_useful: str = Field(description="One sentence: what this view adds beyond the built-in views.")
+    why_useful: str = Field(description="One sentence to the reader: what this view adds beyond the built-in views.")
 
 
 class ExplorationPlan(BaseModel):
     topic: str = Field(description="Topic in 2-6 words.")
     orientation: str = Field(description="At most two neutral sentences describing what the sources cover.")
     extra_views_reason: str = Field(
-        description="One sentence: why these extra views were chosen, or why none would help."
+        description="One sentence to the reader: why these extra views were chosen, or why none would help."
     )
     views: list[PlannedView] = Field(
         description="0 to the stated maximum extra views from the catalog; empty if none would add value."
     )
-    follow_up_questions: list[str] = Field(description="3-5 questions the user could explore next.")
+    follow_up_questions: Questions = Field(description="3-5 questions the user could explore next.")
+    lawyer_questions: Questions = Field(
+        default_factory=list,
+        description="3-4 questions the user could ask a lawyer about their own situation, in the user's voice.",
+    )
 
 
 # ── LLM output: ad-hoc builders (one per catalog kind) ────────────────────────
@@ -166,7 +185,7 @@ class ConceptMapOutput(BaseModel):
 class MatrixCell(BaseModel):
     id: str
     row: str
-    column: str
+    column: str = Field(description='A yes/no question about the row, max ~5 words, e.g. "Delay excused?".')
     value: Literal["Yes", "No", "Maybe", "Likely", "Fails", "Missing", "N/A"]
     description: str
     evidence_ids: EvidenceIds = Field(description=_EV_DESC)
@@ -176,21 +195,46 @@ class ComparisonOutput(BaseModel):
     items: list[MatrixCell]
 
 
-class DecisionNode(BaseModel):
-    id: str
-    parent: str | None = Field(description="Parent node id; null for the root.")
-    label: str = Field(description="Short question or outcome, max ~8 words.")
-    node_type: Literal["question", "outcome"]
-    outcome: Literal["allowed", "prohibited", "conditional"] | None = Field(
-        default=None, description="Only for outcome nodes."
-    )
-    edge_label: str | None = Field(default=None, description="Label on the edge from the parent, e.g. Yes/No.")
-    detail: str
+class LegalAnswer(BaseModel):
+    """What one answer to a question of a legal test means, and which question comes next."""
+    next: str | None = Field(description="Id of the question that comes next after this answer; null when the test ends here.")
+    result: str | None = Field(description="What follows from this answer, max ~10 words; null when it only leads to the next question.")
+    outcome: Literal["allowed", "prohibited", "conditional"] | None = Field(description="Only with a result.")
+    detail: str = Field(description="With a result: the reason, 1-2 sentences. Else empty.")
     evidence_ids: EvidenceIds = Field(description=_EV_DESC)
 
 
+class LegalQuestion(BaseModel):
+    id: str
+    question: str = Field(description="One question that is answered with yes or no, max ~15 words.")
+    detail: str = Field(description="What the sources say about this question, 1-2 sentences.")
+    evidence_ids: EvidenceIds = Field(description=_EV_DESC)
+    yes: LegalAnswer
+    no: LegalAnswer
+
+
+class YesFollows(BaseModel):
+    """Which of two texts belongs to the answer yes (legal_test.turn_reversed)."""
+    yes_means: str = Field(description="What a yes to the question means for the case, max 20 words.")
+    yes: Literal["A", "B", "unclear"]
+
+
 class LegalTestOutput(BaseModel):
-    items: list[DecisionNode]
+    """A legal test as the model writes it.  Both answers stand next to their question: with one flat list
+    of tree nodes, models often put a Yes or No on the wrong branch.  legal_test.tree_items makes the tree."""
+    questions: list[LegalQuestion]
+
+
+class DecisionNode(BaseModel):
+    """One node of the tree the page draws."""
+    id: str
+    parent: str | None = Field(description="Parent node id; null for the root.")
+    label: str
+    node_type: Literal["question", "outcome"]
+    outcome: Literal["allowed", "prohibited", "conditional"] | None = None
+    edge_label: str | None = Field(default=None, description="The answer to the parent's question that leads here.")
+    detail: str = ""
+    evidence_ids: EvidenceIds
 
 
 class RuleNode(BaseModel):

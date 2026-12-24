@@ -6,7 +6,7 @@ from __future__ import annotations
 def user_error(exc: BaseException) -> dict:
     """Error event for the UI: a plain message the user can act on, plus the technical detail."""
     chain, e = [], exc
-    while e is not None and len(chain) < 8:  # the cause chain (pydantic-ai wraps openai errors)
+    while e is not None and len(chain) < 8:
         chain.append(e)
         e = e.__cause__ or e.__context__
     names = {x.__class__.__name__ for x in chain}

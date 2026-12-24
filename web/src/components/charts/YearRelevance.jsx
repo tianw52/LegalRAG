@@ -5,6 +5,10 @@
 // Clicking a dot selects it.  Dragging across the plot selects a span of years and calls
 // onYears("1990-2005") (a shared filter); the parent clears it.
 import { useRef, useState } from "react";
+import { courtOrPlace } from "../../lib/cases.js";
+import ChartDot from "./ChartDot.jsx";
+import ChartTip, { CaseTip, relevanceText } from "./ChartTip.jsx";
+import useDots from "./useDots.js";
 import useWidth from "./useWidth.js";
 
 const H = 280;
@@ -23,6 +27,7 @@ export default function YearRelevance({ cases, bands, selectedId, colorFor, onSe
   const x = (yr) => M.left + ((yr - y0) / Math.max(1, y1 - y0)) * plotW;
   const yearAt = (px) => y0 + ((px - M.left) / plotW) * (y1 - y0);
   const y = (v) => M.top + (1 - (v || 0)) * (H - M.top - M.bottom);
+  const { hovered, setOver, onMove, pick } = useDots(cases.map((c) => ({ c, px: x(c.year), py: y(c.relevance) })), R);
   const span = y1 - y0;
   const step = span > 60 ? 20 : span > 30 ? 10 : span > 12 ? 5 : span > 5 ? 2 : 1;
   const ticks = [];
@@ -37,9 +42,15 @@ export default function YearRelevance({ cases, bands, selectedId, colorFor, onSe
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function move(e) {
-    if (!drag) return;
+    if (!drag) {
+      onMove(e);
+      return;
+    }
     const px = localX(e);
-    if (Math.abs(px - drag.from) > 6) moved.current = true;
+    if (Math.abs(px - drag.from) > 6) {
+      moved.current = true;
+      setOver(null);
+    }
     setDrag({ ...drag, to: px });
   }
   function up() {
@@ -50,12 +61,21 @@ export default function YearRelevance({ cases, bands, selectedId, colorFor, onSe
     }
     setDrag(null);
   }
+  const toggle = (c) => onSelect(c.doc_id === selectedId ? null : c);
+  function click(e) {
+    const c = moved.current ? null : pick(e);
+    if (c) toggle(c);
+  }
 
   return (
     <div ref={ref} className="chart-box">
-      <svg width={W} height={H} role="img" className="year-relevance"
+      <svg width={W} height={H} role="group" className={`year-relevance ${hovered ? "over" : ""}`}
         aria-label={`Relevance of ${cases.length} cases by year, ${Math.min(...years)} to ${Math.max(...years)}`}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setDrag(null)}>
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onClick={click}
+        onPointerLeave={() => {
+          setDrag(null);
+          setOver(null);
+        }}>
         {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={M.left} x2={W - M.right} y1={y(v)} y2={y(v)} className="grid-line" />
@@ -80,20 +100,19 @@ export default function YearRelevance({ cases, bands, selectedId, colorFor, onSe
         )}
         {cases.map((c) => {
           const on = c.doc_id === selectedId;
-          const label = `${c.case_name || c.citation}, ${c.year}: relevance ${c.relevance != null ? c.relevance.toFixed(2) : "n/a"}`;
+          const label = `${[c.case_name || c.citation, courtOrPlace(c), c.year].filter(Boolean).join(", ")}: relevance ${c.relevance != null ? c.relevance.toFixed(2) : "n/a"}`;
           return (
-            <g key={c.doc_id} className={`chart-dot ${c.band === "weak" ? "weak" : ""} ${on ? "on" : ""}`}
-              role="button" tabIndex={0} aria-pressed={on} aria-label={label}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => onSelect(on ? null : c)}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(on ? null : c)}>
-              <title>{label}</title>
-              <circle cx={x(c.year)} cy={y(c.relevance)} r={R + 5} className="hit" />
-              <circle cx={x(c.year)} cy={y(c.relevance)} r={R} fill={colorFor(c)} className="mark" />
-            </g>
+            <ChartDot key={c.doc_id} x={x(c.year)} y={y(c.relevance)} r={R} color={colorFor(c)} label={label} pressed={on}
+              className={`${c.band === "weak" ? "weak" : ""} ${on ? "on" : ""} ${hovered?.c === c ? "near" : ""}`}
+              onFocus={() => setOver(c.doc_id)} onBlur={() => setOver(null)} onPick={() => toggle(c)} />
           );
         })}
       </svg>
+      {hovered && (
+        <ChartTip key={hovered.c.doc_id} x={hovered.px} y={hovered.py} width={W} height={H}>
+          <CaseTip c={hovered.c} color={colorFor(hovered.c)}>{relevanceText(hovered.c)}</CaseTip>
+        </ChartTip>
+      )}
     </div>
   );
 }

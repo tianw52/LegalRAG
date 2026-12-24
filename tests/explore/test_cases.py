@@ -55,6 +55,14 @@ def test_bands_are_mean_and_mean_plus_std():
     assert relevance_bands([]) == {"strong": 1.0, "related": 1.0}
 
 
+def test_strong_stays_reachable_when_most_scores_are_high():
+    bands = relevance_bands([1.0] * 6 + [0.0] * 4)
+    assert bands == {"strong": 0.8, "related": 0.6}
+    assert band(1.0, bands) == "strong"
+    assert band(0.7, bands) == "related"
+    assert relevance_bands([0.9, 0.9]) == {"strong": 0.9, "related": 0.9}
+
+
 def test_generator_passages_round_robin_over_kept_cases():
     evidence = [ev("e1", "A", 1, 0.9), ev("e2", "A", 2, 0.8), ev("e3", "B", 3, 0.7),
                 ev("e4", "A", 4, 0.6), ev("e5", "C", 5, 0.5)]

@@ -889,3 +889,396 @@ decided by the team: P1 to P6 in a new **Case profile** tab, P7 inside the Timel
 - **Not done:**
   - a real-browser check (no Chrome on Arbutus);
   - the non-chart items: self-represented filter, evidence column.
+
+## 2026-12-19 — Chat progress steps with wait estimates, charts from Vega-Lite specs
+
+- **Progress steps:** every chat message is now a list of steps in the panel: reading the sources,
+  each action (search, chart, graph, open case), reading the results, writing, checking the answer,
+  and summarising older turns. Each step shows its elapsed time and, once there are 3 or more past
+  runs of that step on the same model, an estimate ("about 15 s left (usually 15 s–30 s)"). After
+  the reply the list folds into "Done in N s · K steps".
+  - `legalrag/explore/timing.py`: `StepClock` sends `step_start` (id, kind, message, estimate) and
+    `step_end` (id, duration, ok). `StepTimes` keeps the last 50 durations per step kind and model
+    and appends them to `logs/chat_step_times.jsonl` (gitignored) so estimates survive a restart.
+    Estimate = median; range p10–p90 (a p25–p75 range held for only 45% of steps in the first Vulcan run). Failed steps are not used.
+  - `chat_tools._timed` closes each action's step; `chat_agent.stream_handler` times the model's
+    own steps from pydantic-ai stream events; `chat.answer` times the answer check and the summary.
+    `tool_status` is gone (replaced by `step_start`). `done` gains `total_s`.
+  - Each trace keeps `chat_steps` (kind, start, duration, ok, the estimate shown) and `chat_total_s`,
+    so reply time can be broken down per step and the estimates checked against real times.
+  - UI: `web/src/lib/chatSteps.js` (+ tests), the `Steps` list in `ChatPanel.jsx`. The assistant
+    message has `aria-busy` while it runs.
+- **Charts (`make_chart`, replaces `case_stats`):** the model picks a chart type (bar, stacked_bar,
+  grouped_bar, donut, line, heatmap) or writes the drawing part of a Vega-Lite spec; code counts the
+  cases (`stats.py`, unchanged) and adds the data.
+  - `legalrag/explore/charts.py`: templates per type, `check_spec` for model specs (only mark,
+    encoding, title, layer; only the fields `category`, `group`, `count`; no data, URLs, transforms,
+    expressions, params). A rejected spec goes back to the model once with the reason; a second
+    rejection in the same message draws the chart type instead. Count axes use whole-number ticks;
+    line charts over years fill missing years with 0. If `vl-convert-python` is installed the spec
+    is also compiled on the server (optional; the browser compiles it anyway).
+  - One chart per message. The prompt allows one unasked chart when the answer is about how the
+    cases are spread (courts, years, provinces, outcomes) and there are at least 4 cases; never for a
+    rule, definition, deadline, procedure or the user's own facts.
+  - The view keeps `renderer: "vega"` and `spec` = the counts (as before) plus `chart` and
+    `vega_lite`. `web/src/components/VegaChart.jsx` draws it with vega-embed (loaded on first use, its
+    own chunk); a click on a mark opens its passages. Older saved views still use `StatsChart.jsx`.
+  - New web dependencies: `vega` 6.4.3, `vega-lite` 6.5.0, `vega-embed` 7.5.0 (pinned).
+- **Shared:** `llm_agent.model_name()` (the served model name, used to key step times);
+  `stats.field_label()`.
+- **Tests:** `tests/explore/test_timing.py`, `tests/explore/test_charts.py`, new chat tests for
+  steps, chart types, spec retry and fallback, one chart per message. 113 pass
+  (`pytest tests --ignore=tests/ingestion`); `npm test` 12 pass; `vite build` OK.
+- **Review fixes (same day):**
+  - `check_spec` is stricter. It turns malformed values (a list where a field name belongs,
+    a non-object axis, deep nesting) into a `ChartError` instead of a crash.
+  - It refuses any key ending in `expr` (`labelExpr`), plus `formatType`, `param`, `bind`,
+    `cursor` and `config`. It also refuses strings with `//`, `url(`, `data:`, `javascript:` or `<`.
+  - It refuses anything that recomputes or rescales the counts: `aggregate`, `bin`, `timeUnit`,
+    `impute`, `datum`, scale domains, `zero`, and stacks other than zero. Fixed text in a text mark
+    or a tooltip is also refused.
+  - Nested layers are checked too.
+  - Parallel calls of the same action now close only their own step (a contextvar in
+    `chat_tools._timed`).
+  - `VegaChart` finalizes the whole vega-embed result on unmount.
+  - 131 tests pass.
+- **Who-won counts:** the counts text for "who the result favours" now tells the model that "side
+  that brought the case" means whoever started the proceeding (the appellant in an appeal). The model
+  must not name the worker, tenant, employer or landlord unless a passage says so. In the first
+  Vulcan run the model guessed ("often the landlord", "typically the employer").
+- **Fixes from the Vulcan runs (rounds 1 to 3):**
+  - Charts:
+    - transparent background;
+    - no axis title on the category axis, because it collided with long labels;
+    - `autosize: fit-x` with `contains: padding`, so long labels are no longer cut at the left;
+    - the legend wraps in 3 columns.
+  - `VegaChart` uses the page font, so Vega measures legend labels correctly (with `font: inherit`
+    the labels overlapped).
+  - Estimates always show a p10–p90 range. Short steps read "usually under 3 s"
+    (`chatSteps.rangeText`).
+  - Prompt:
+    - no fact question about something the exploration's question already states;
+    - when reporting who won, say "the side that brought the case" or "the side that answered it",
+      never a guessed party.
+  - Eval scripts (local only):
+    - the scenario recount reads the new card format (`outcome.group`);
+    - the browser test waits on `aria-busy` and checks chat facts on the Fact Breakdown tab
+      (What-if Table is Tian's new tab).
+- **Last fixes after round 4:**
+  - `chat.clean_citations` removes citations of the chart itself ("[chart]", "[Chart: …]").
+  - The counts text says each number counts cases, not passages. The model had counted passage
+    ids once.
+  - Final state: 133 tests pass (`pytest tests --ignore=tests/ingestion`), `npm test` 13 pass,
+    `vite build` OK.
+  - Vulcan round 4: scenarios 73/73. Chart decisions: 15/16 asked charts drawn, 0/23 distracting.
+
+## 2026-12-19 (late) — Views from the passage vectors
+
+Tian asked what we could show with the embeddings. The index already stores a 1024-dim vector
+for every chunk (62,942 chunks, 1,117 documents), so these use them directly:
+
+- **Case reader relevance strip.** `GET /api/document/{id}?q=…` adds `relevance`: every chunk
+  of the case scored against the question, ranked within the case. The reader minimap shades
+  the whole text by it (click to jump), and lists up to 3 parts in the closest quarter that no
+  source passage covers, outlined in the text (`web/src/lib/relevance.js`).
+- **Similar cases.** `GET /api/document/{id}/similar`: the 5 closest documents in the whole
+  collection by mean passage vector, each with the closest passage pair as the reason. Shown
+  under the reader text.
+- **Case map tab.** `GET /api/corpus_map` (all documents, t-SNE layout, court level, outcome,
+  province) and `/api/corpus_map/locate?q=` (the question placed by its 8 closest cases).
+  The exploration's sources are large and coloured; click one to read it. No axes, and the
+  note says only neighbourhoods mean something.
+- **Embedding vs reranker** in "Under the hood": cosine of the question with each candidate
+  (`POST /api/passage_similarity`) next to the reranker rank, with Spearman agreement and how
+  many kept passages the embedding alone would not have kept.
+- `scripts/build_case_vectors.py` builds `data/app/case_vectors.npz` (under a minute, no GPU).
+  It pages with `search_after`: a scroll over the vectors left OpenSearch 3.4 (k-NN derived
+  source) unable to return vectors until the index was closed and reopened.
+- **Dropped: theme map per exploration.** Tested offline on the 22 demo explorations first.
+  With 20 passages, agglomerative clustering mostly split off one outlier (19 + 1 in 13 of 22),
+  silhouette was about 0.2, and k-means groups changed under small data changes (ARI 0.5–0.7).
+  The groups would not be real themes, so there is no theme view.
+- Chart fixes in the same pass: a line over years with fewer than 5 cases in every year is
+  drawn as columns (`charts.fit_type`); a who-won chart title naming a party is replaced by the
+  field name.
+- Tests: `tests/explore/test_semantic.py` (8), `web/src/lib/relevance.test.js` (4).
+
+## 2026-12-20 — Chart audit and fixes
+
+An audit of the chat charts against common chart rules found the forms did not fit our data:
+most chats count 10 to 25 cases, so many charts were columns of 1s, stacks with five colours,
+or a donut. Colours were assigned by position, so "Appeal courts" changed colour between charts,
+and the look did not match the site.
+
+- **Forms follow the counts** (`charts.fit_type`). Years with fewer than 4 cases each are a
+  timeline, one dot per case, with a row per group when split. Two fields with fewer than 20
+  cases, or more than 4 groups, are a heatmap with the counts in the cells. Who won is one bar
+  cut into parts (`share`; "donut" is accepted and drawn this way). Lines need a year with 5
+  cases. With fewer than 3 cases, or all cases sharing one value, no chart is drawn and the
+  model gives the counts in words (`charts.too_few`).
+- **Counts are printed** on bars, segments and cells; count axes are gone.
+- **Fixed colour per value** (`charts.VALUE_COLORS`, `web/src/lib/cases.js` `chart`): court
+  levels and outcomes keep their colour in every chart and on the case map; who won uses the
+  Outcomes tab colours, federal the site's federal blue. Court levels and who won keep their
+  natural order. Checked with the dataviz palette validator; the who-won site colours are
+  muted (below its chroma floor) but kept to match the Outcomes tab, with counts printed.
+- **Site theme**: Archivo text, mono small-caps titles, hairlines, no domain lines, the page
+  colour shows through.
+- **Titles come from the fields** ("Cases by outcome, split by court level"), so a title can
+  never guess a party. The tool still accepts a `title` argument and ignores it.
+- **Removed the model-written spec path** (`check_spec` and its retry). In 24 gallery charts
+  and the chart eval the model never used it; the new forms cover what it was for.
+- `scripts/chat_charts_eval.py` counts "make_chart called, too few cases, counts in words" as
+  answering an asked-for chart.
+- Tests: `tests/explore/test_charts.py` rewritten (24), chat agent chart tests updated.
+- Checked on Vulcan with the real model (round 5): chart eval asked 15/16, unwanted 0/23,
+  unasked useful 9/9, forms bar 9, timeline 6, share 6, heatmap 3; browser check 24/24 (the
+  heatmap click needed `force` in the test because the printed count sits on the cell).
+- Numbers printed on light fills (light teal, greys, sky, orange) are ink, on dark fills white.
+  The share bar's axis ends at the case total, so the bar fills the width.
+- The "How to read it" note names the part to click (bar, cell, dot, part, point).
+
+## 2026-12-23 — Graphs, free-form charts, Similar cases, UX fixes
+
+Merged Tian's 11 commits into the working copy first. Then, from the meeting notes and a
+walkthrough of the app as a first-time user (Nielsen's heuristics, desktop and phone):
+
+- **Trees and sequences redrawn** (`DemoViz.jsx`). Legal tests, rules, procedures and stories are
+  numbered steps with full sentences (`OutlineView.jsx`, `lib/outline.js`). Before, labels were cut
+  after three lines, colours were off the site's palette, the legend named colours that were not
+  drawn, and the text was unreadable on a phone. Comparisons and concept maps still use the Demo
+  renderers in `vendor/`.
+- **Yes/No on decision trees.** Models fill `edge_label` in two ways: the answer that leads to a
+  node (as the schema says) or the question's own answer, which drew 5 of the 12 demo trees one
+  step off. `ownAnswers()` detects the second kind; the prompt and schema now say which one is meant.
+- **Charts the model designs** (`explore/chart_design.py`, tool `design_chart`). The model picks
+  fields, mark and statistic; code computes every value and applies the site's theme and fixed
+  colours. `make_chart` stays for counts. Statutes no longer count as cases in either.
+- **Case map → Similar cases.** Whole collection with the sources highlighted, zoomed to the
+  sources, or only the sources; filters for relevance, jurisdiction and court level; areas named
+  after the statute most documents there name (`semantic.landmarks`); a list of close documents
+  that are not among the sources.
+- **UX fixes.** "facts changed" said 3 before the user had changed anything, now "switched off";
+  the empty From chat tab said "Still building…"; "1 statutes"; Overview links to Case profile,
+  Outcomes and Similar cases; source ids are at least 24 px to click; facts are written to "you"
+  and conclusions are not listed as facts (prompt); a 360 px gap on Fact Breakdown is gone.
+- **`LLM_THINKING_OFF`** also takes a JSON object, for models that switch thinking off another way.
+- **Guessed parties in who-won answers** (`explore/who_won.py`). The data says which side brought the
+  case, not whether it was the tenant or the employer. Code now cuts the guess the prompt rule let
+  through, and replaces wins counted by party with the real counts. On 8,239 saved answers it
+  changed 7, all of them guesses.
+- **Court and jurisdiction of every document** (`canlegal_courts.yaml`, `canlegal_loader.court_code`).
+  73 of the 1,117 documents had jurisdiction "unknown", most of them Supreme Court and Federal Court
+  of Appeal decisions cited as "1997 CANLII 342". The court now comes from the decision's CanLII
+  address (same court as the dataset's code on all 430 rows that have both) or from a list read from
+  the text (`reviewed_courts`); none is unknown any more. Rintoul v. X-Ray (1956) was filed under
+  Ontario and is a Supreme Court decision. `scripts/update_courts.py` corrects an existing index, the
+  case vectors and the demos without embedding again; the demos here are corrected.
+- **Jurisdiction colours and labels.** "Other provinces" was a grey next to the grey of "Unknown"; it
+  has its own colour (`--other`), checked colour-blind safe with the other two. Labels say "Your
+  province (BC)" and "Court not identified"; tooltips name the court or the province.
+- **Case map tab** (new, `CaseMapTab.jsx`, `charts/CanadaMap.jsx`, `lib/places.js`). Map of Canada, with
+  boxes for the Supreme Court and the other federal courts. Each place shows how many of the question's
+  sources come from there; pointing at one also gives the size of the collection there. A click lists its
+  cases beside the map and says what decisions from there mean for the user. The outlines
+  (`lib/canadaMap.js`, 16 kB) are made by `web/scripts/canada_map.mjs` from Natural Earth, which is in
+  the public domain. The Atlantic provinces are too small to write in, so their labels stand in the sea.
+  The switch "Map / Boxes" shows the provinces as equal boxes instead (`charts/ProvinceBoxes.jsx`), in
+  the layout of the first Cases tab (`1104b28`). Which of the two to keep is not decided.
+- **Filters stay in place.** Relevance, jurisdiction and court level are dropdowns in one row at the top of
+  Similar cases, Case map and Outcomes (`FilterBar.jsx`, `FilterPick.jsx`). A dropdown used to disappear
+  when the other filters left it fewer than two choices, which moved the ones beside it. Now every choice
+  stays, with 0 when no case is left, in the dropdowns and in the lists of the Sources tab. The list
+  is drawn by the app, because a browser's own `<select>` list cannot be styled everywhere (some draw it
+  rounded, in grey). Keys work as in a normal list (`lib/listKeys.js`).
+- **Reload and Back.** Explorations lived only in the memory of the page, so a reload lost the question, the
+  answers and the chat, and the browser's Back button left the site. They are now kept in `sessionStorage`
+  (`lib/savedRuns.js`): they survive a reload, and closing the tab or logging out removes them. They are not
+  saved on the server, because the login is a name without a password and anyone could open them by typing
+  that name. The oldest go first when the browser has no room. An exploration or reply that a reload cut off
+  says so. Each tab is a step in the browser history (`lib/useNav.js`).
+- **Sources reader.** Opening the Sources tab moved the page to the first passage, 2,150 px down on a laptop
+  and 5,000 px on a phone, past the filters and the list. Now only the text box moves to the passage. When
+  there is room for three columns the reader stays in view beside the list. When it is below the list, picking
+  a source goes to its title, with links back to the list and on to the passage.
+- **Fact Breakdown and What-if Table:** the text of a switched-off fact is no longer crossed out. Facts
+  the user never mentioned start switched off, and the line made them look wrong. The pink row, the
+  switch and "If not" still show the state. The number at the top says why facts are off ("4 of 6 facts you
+  did not mention") instead of "switched off".
+- **Skip at sign-up** ended in "Unknown province code". No choice now counts as "Prefer not to say".
+- **Small:** "Choose one" at sign-up is grey until something is chosen; the home page says "Try an example
+  question"; "If not" and the marks in the What-if Table have more contrast (4.5:1 or better); chart dots can
+  be hit in 24 px.
+- **Chat panel.** Found in a check on laptop and phone sizes with replayed replies:
+  - The ask box was below the screen when a page opened, because the panel was a full screen high and started
+    under the header. The panel now fills what is left (`lib/useFitBelow.js`).
+  - Every piece of a reply scrolled the whole page to the top. Now only the message list scrolls, to the last
+    question, so a long answer is read from its start. It stops once the reader scrolls (`lib/chatScroll.js`).
+  - On screens up to 960 px the panel covers the page, so a citation or "Open graph" seemed to do nothing. The
+    panel now closes when one is opened, and comes back at the same place.
+  - The ask box grows with the question (Shift+Enter for a new line, 2,000 characters at most, the server's
+    limit). Text that was not sent is kept when the panel closes, and a suggestion no longer deletes it.
+  - Stop ends a reply, and the server cancels its work. The part already written stays, with a note that it was
+    not checked against the sources, and it is not sent to the model as history.
+  - A citation shows the case name on hover or focus. Copy gives the answer with a list of its sources.
+  - A dot on Ask says a reply arrived while the panel was closed. Esc or a click outside closes the thread list.
+  - "Ask a question about these sources" puts the cursor in the box; with the panel open it did nothing visible.
+- **Map clicks answer where you click.** In Similar cases the details of a dot opened below the map, off the
+  screen on a small laptop; they are now a card beside the dot, above or below it, where the screen has room
+  (`NearbyMap.jsx`). In Case map, when the list is below the map, a picked place shows a button at the bottom
+  of the screen that goes to its sources, and the list links back to the map. With the chat open on a laptop
+  the map stayed fixed over that list; it now does so only when the two are side by side.
+- **Similar cases map, pointing and names.** Pointing at a dot used the browser's own tooltip, which is slow, dark
+  and different in each browser. A small box in the site's style now appears at once, with the name, the court
+  and year, and whether it is one of the sources. The pointer picks the closest dot (`pickDot`), so the 6 px grey
+  dots are easier to hit. Every source gets a name if one fits, now also above or below its dot (before, only the
+  10 most relevant, left or right). "Only your sources" was the same zoom without the grey dots, so it became a
+  tick box, "Show other documents". Law names read "Area: Criminal Code", and the legend shows samples of the
+  small and faded dots in place of a long sentence. The legend moved from below the map, in 12 px type, to above
+  it, and keeps its size when a filter or the tick box changes, so the map stays where it is.
+- **Similar, but not in your sources.** The list under the Similar cases map did not say why a close document was
+  not a source, so it looked like a miss. Most come from another province, which the search leaves out on purpose.
+  Each row now gives the reason, an intro says what the search covered, documents the search could have found come
+  first, and the list stops at 3.
+- **Sources filters.** A chosen filter turned light grey with white text while the pointer was on it. With one or two
+  results, the bars of the relevance strip no longer stretch across the chart.
+- **The same box on Timeline, Case profile and Sources.** Their dots and bars still used the browser's own tooltip. They
+  now show the map's box (`ChartTip`, `ChartDot`, `useDots`). Pointing and clicking take the nearest dot, so two
+  dots close together no longer swap. In the relevance strip the space above a short bar counts as the bar.
+- **Open case left out by a filter.** The reader keeps the case, and now says "Not in the filtered list" with a "Clear
+  filters" button. The line has its own space, so the text below it does not move.
+- **"Strong match" out of reach.** Strong starts at the mean plus one standard deviation of the question's scores. When
+  most scores are near 1 that is above 1 (1.06 for demo 315, 1.03 for demo 705), so a case with relevance 1.00
+  was only "related" and the page said "0 strong matches". When no score reaches the line, strong now starts halfway
+  between the mean and the best score (`cases.relevance_bands`). The two demo files are corrected (0.86 and
+  0.83); the other 20 keep their lines. Explorations already saved in a browser tab are corrected when the page
+  loads (`withReachableStrong`).
+- **Relations: sources stand beside the step.** A click on a step showed its sources in the right column, at the top of
+  the page: out of view for 35 of 60 steps on a laptop and 50 of 60 on a phone. Each step now has its sources on its
+  right, always visible, by case name and citation in place of "e12"; on a phone they follow the step. A question and
+  its results share one list, because 108 of 131 results use only passages of their question. A source that one
+  answer alone uses says so ("only for "If no""). A name opens the document at the first passage the step uses.
+  Counts of passages are not shown. "Why this map" is above the list. The From chat tab works the same way.
+  The concept map and the comparison keep the Demo drawing; their right panel now follows the scroll and names the
+  sources.
+  - Step numbers no longer start again in each branch. A branch says "If no to step 1: [question]" and can be folded.
+  - "With no: ..." was part of the question's text. It now stands at the step that answer leads to (`splitDetail`).
+    "Then go to the question: ..." is a link to that step.
+  - With the chat open, a click on a step tells the chat which step is meant; the step turns white with a dark border.
+    With the chat closed, steps are plain text.
+  - Folded branches, the chosen step and the chosen map are kept when the user opens a source and comes back (`useKept`).
+- **Document links** say which site they open (`lib/links.js`). All said "CanLII", but 222 of the 1,081 links go
+  to other sites (courts, a few paid ones) and 3 are not web addresses, so they are no longer shown as links.
+- **No white boxes** behind the Similar cases map and the numbered steps.
+- **Live progress while a graph is built.** The step shows the parts the model has finished
+  ("4 parts so far: Who controls how the work is done?"), read from its output as it is written
+  (`views.part_reader`, event `step_progress`).
+- Tests: `test_chart_design.py`, `test_llm_agent.py`, `test_who_won.py`, `design_chart`, progress and
+  landmarks tests, `outline.test.js`, `nearby.test.js`, `tests/ingestion/test_courts.py`.
+
+## 2026-12-23 (later): weight in court, help for lay readers, a better answer check
+
+From the interview notes and a second walkthrough as a lay user.
+
+**For the reader**
+
+- **Weight in court.** Every source says what it is worth in the user's province: "Written law", "Must be
+  followed", "Must be followed in federal cases" (Federal Court of Appeal), "Usually followed", "Can help",
+  "Law of another province". The rules are in `web/src/lib/authority.js` and `legalrag/explore/authority.py`
+  (the chat reads the label in front of each passage) and are tested on one table,
+  `tests/fixtures/authority_cases.json`. Sources has a filter for it.
+- **Thin coverage.** Onboarding and Overview say when the collection has few documents from the user's
+  province (`lib/coverage.js`).
+- **Questions for a lawyer** on Overview: the open facts plus 3 or 4 questions the planner writes
+  (`lawyer_questions`), with a button that copies the list (`lib/lawyer.js`).
+- **Legal words explained.** Dotted words show a plain meaning on hover, tap or focus (`lib/glossary.js`,
+  `components/Terms.jsx`). Rules keep a word from being explained where it means something else.
+- **Older law.** A decision that relies on an Act since replaced says so and names the new Act
+  (`lib/oldLaws.js`, a short reviewed list). A2AJ cannot do this for all laws: it has the text of 6,171
+  English statutes and matches 435 of the 1,111 statutes our cases cite, but it has no amendment history
+  and its dates are not amendment dates.
+- **Filter "Someone had no lawyer"** in Sources; shorter rows on phones.
+- A tab that crashes shows a message in its place, not a blank page (`components/TabBoundary.jsx`).
+- Chat answers show tables and headings, and numbered steps keep their numbers across blank lines
+  (`lib/chatText.js`). A reply that breaks off says so; before, the chat stayed busy.
+
+**The answer check** (`chat_agent.verify`, `explore/answer_text.py`)
+
+- One call per cited sentence, all at once, and the model corrects a sentence that says more than its
+  source; before, one call read the whole answer and flagged sentences were deleted.
+- Tested on 350 sentences of saved answers, read by a second model (Muse-Glimmer-30B). Share of the
+  sentences the user would read that the source does not support, with Qwen3.5-27B: 43% without a check, 20%
+  with the old one, 7% now. The old check left 170 of the 350 sentences, the new one 318. With Qwen3-4B
+  the new check hardly helps (34%).
+- Shorter forms of the check are faster (1.9 s and 1.5 s for a whole answer, 3.3 s as it is), but leave more
+  unsupported sentences: 12% with a 12-word quote and a 10-word gap, 16% without the quote. Kept the long form.
+- One line under the answer says how many sentences were reworded or removed; opening it shows the first
+  versions. With Qwen3.5-27B 56 of 66 answers have at least one reworded sentence.
+- The code that cuts an answer into sentences was rewritten: "Mr. Smith" was split, a citation after the
+  full stop went to the next sentence, and removing one sentence of a bullet also removed its condition
+  ("If you are a union member:"). One citation at the end of a paragraph now covers the sentences before it.
+- An answer without any citation is checked too.
+- The check reads what the user said (question, facts, latest messages). Without it, "Graham matters most for
+  your situation" was removed, because no source knows the user.
+- A sentence that relied on a citation that was removed gets that citation itself.
+
+**Other fixes**
+
+- **Sources thrown away.** Models write a source id as "[e1]" or "e1, e4" as well as "e1". Only "e1" counted, so
+  a map with bracketed ids lost every source and the page showed nothing (6 of 22 legal tests in one run; 19
+  of 139 facts lost theirs). `schemas.plain_ids` reads all three forms, for the maps, the facts and the
+  chat's tools.
+- **Legal tests.** The model used to write the tree as a flat list of nodes with a parent and an answer, and
+  sometimes put a result under the opposite answer. It now writes each question with its yes and its no beside
+  it (`LegalQuestion`), and `legal_test.tree_items` makes the tree. For the 22 demo questions a second model
+  found 9-13% of the answers misplaced, against 22% before. When courts weigh factors, each answer says what it
+  points to and the page says "Either way, go on".
+  A last step looks for results under the opposite answer (`turn_reversed`): the model sees a question and its
+  two results without knowing which is yes, twice, in both orders, and only two agreeing replies swap them. On
+  287 questions it named 2, both wrong ("Could the other driver have avoided it?" with yes led to "you are
+  liable"). It adds one or two seconds.
+- **Sentences cut in the middle.** When the model writes a double quote inside a JSON text, the text ends
+  there ("only if you were under a"). The prompts ask for single quotes, and a cut text is asked for again
+  (`llm_agent.is_cut`).
+- **Charts the model designs.** A median per case, or per statute with a colour, ended in an error when there
+  were more than 12 values. Every combination of fields and marks (60,480) was tried on made-up tables: no
+  error is left. A chart that counts each case once is refused with a hint.
+- **Tools.** A tool call written as text, a tool's name, or a chart that was never made no longer reaches
+  the user. Tools are taken away after the last allowed action: Nemotron 3.5 kept calling them until the
+  request ended in an error.
+- **Years.** The dataset says 2012 for the 15 documents whose citation names no year (14 of them wrong).
+  A 1987 decision stood in 2012 on the timeline. The loader now takes the year from the CanLII address or from
+  `reviewed_years` in `canlegal_courts.yaml`; two Quebec regulations have none.
+- **Courts** of 25 more decisions read from their texts; one stays unknown.
+  `scripts/update_courts.py --apply` corrects courts and years in an existing index.
+- **Found by a review of these changes, each fixed with a test:**
+  - Legal test on the page: a question without a source was left out and its result moved up a step, where it read
+    as the answer to the question before. The question now stays, marked "No source found for this step".
+  - Answer check: a corrected sentence lost its "not" when it began like its label ("If you are not in a union:"
+    under "If you are in a union"); a condition stayed after everything under it was removed; "ask for a lawyer and
+    police must stop all questioning" passed as advice and was not checked.
+  - Legal test: "No-fault benefits" lost its "No"; factors that share the next question lost their results.
+  - Charts: two decisions with one name were added up in one bar; a list cut at 20 cases did not say so; two
+    provinces could share a colour in one chart.
+- **Found by opening every demo on every tab:**
+  - Fact texts and comparison cells showed raw ids such as "[e8]". They are removed on the page (`cleanDetail`,
+    `cleanSpec`); the sources are the buttons beside the text.
+  - The texts above and beside a map spoke about "the user". The planner prompt now says who reads them.
+  - A question for a lawyer with a blank ("such as [insert reason]") is dropped (`schemas.without_blanks`).
+  - Comparison columns were topics, so a cell could say "Service method used: Yes". Columns are now yes/no questions.
+    The drawing itself is unchanged.
+  - A legal test no longer shows results that only say "Proceed to the next step", and folds away a question whose
+    yes and no lead to the same thing.
+  - Whether a view says "you" or "the person" is decided in code from the question (`views.reader_rule`): someone who
+    asks about "a person who enters my home" is not that person.
+  - All 22 demos are rebuilt with this code (Qwen3.5-27B): 143 facts, none without a source (19 before). A second
+    model agreed with 90% of the 202 answers in the legal tests, called 6% reversed and 4% wrong (78%, 11% and 12%
+    in the old format). Six of the tests were then written again after a prompt fix; for demos 1257 and 44 the
+    best of three was picked by hand. No lawyer has read them.
+- **Chat:** asked "which source matters most for me?", the chat sometimes asked a question back and stopped (2 of 7
+  runs of the `recall` scenario). Questions about the sources are now always answered (`ChatDeps.about_sources`).
+- Facts are full true-or-false statements, never "Whether ..."; the questions for a lawyer use only facts the
+  user gave.
+- Sources the chat adds carry their court level, so their weight label is right.
+- `HierarchicalChunker` uses the parent size its docstring promises (1,500), which fixes
+  `test_metadata_propagated`.

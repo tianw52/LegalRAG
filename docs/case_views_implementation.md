@@ -85,6 +85,10 @@ mean and σ the standard deviation of all 60 rerank scores:
 The mean splits cases into above and below average; adding σ gives the third band
 without a fixed number.
 
+When most of the 60 scores are close to 1, μ + σ can be higher than the best score, so no
+case could be strong (demos 315 and 705: 1.06 and 1.03). "Strong" then starts halfway
+between μ and the best score.
+
 **Measured on the 13 traces:** μ ranges 0.05–0.53. Per question there are 3–10 strong
 cases, 2–8 related and 2–21 weak.
 

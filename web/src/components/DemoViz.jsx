@@ -1,12 +1,19 @@
 import { useEffect, useRef } from "react";
 import "../vendor/viz-renderers.js"; // sets window.VizRenderers (Demo renderers)
 import { makeSelection } from "../lib/selection.js";
+import { cleanSpec, isOutline } from "../lib/outline.js";
+import OutlineView from "./OutlineView.jsx";
 
-// Renders an agent-built view spec with the Demo's deterministic renderers
-// (network, matrix, decision/statute tree, flow, timeline).  Items without
-// evidence are hidden by the renderers.  onSelect receives a selection
-// {label, detail, evidenceIds} (see lib/selection.js).
-export default function DemoViz({ spec, evidenceById, onSelect }) {
+// Draws an agent-built view spec: comparisons and concept maps with the Demo's renderers,
+// trees and sequences as an outline.  Items without evidence are hidden.  onSelect receives
+// a selection {label, detail, evidenceIds} (see lib/selection.js), or null when it is cleared.
+
+export default function DemoViz({ spec, evidenceById, onSelect, onOpen, chatOpen }) {
+  if (!isOutline(spec)) return <DemoRenderer spec={spec} evidenceById={evidenceById} onSelect={onSelect} />;
+  return <OutlineView key={(spec?.items || []).map((i) => i.id).join()} spec={spec} evidenceById={evidenceById} onSelect={onSelect} onOpen={onOpen} chatOpen={chatOpen} />;
+}
+
+function DemoRenderer({ spec, evidenceById, onSelect }) {
   const mountRef = useRef(null);
   // Keep the latest callback without re-rendering the diagram (which would reset its selection)
   const onSelectRef = useRef(onSelect);
@@ -20,7 +27,7 @@ export default function DemoViz({ spec, evidenceById, onSelect }) {
       demoEvidence[e.evidence_id] = { evidence_id: e.evidence_id, passage: e.text, citation: e.citation };
     });
     try {
-      window.VizRenderers.renderPrimaryView(mount, spec, demoEvidence, {
+      window.VizRenderers.renderPrimaryView(mount, cleanSpec(spec, evidenceById), demoEvidence, {
         onSelect: (payload) => {
           const item = payload.item || {};
           onSelectRef.current?.(

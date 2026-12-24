@@ -32,7 +32,13 @@ export const api = {
     }),
   examples: (province) => request(`/api/examples?province=${encodeURIComponent(province || "")}`),
   demo: (queryId) => request(`/api/demos/${queryId}`),
-  document: (docId) => request(`/api/document/${encodeURIComponent(docId)}`),
+  document: (docId, q) =>
+    request(`/api/document/${encodeURIComponent(docId)}${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  similarCases: (docId) => request(`/api/document/${encodeURIComponent(docId)}/similar`),
+  corpusMap: () => request("/api/corpus_map"),
+  locateQuestion: (q) => request(`/api/corpus_map/locate?q=${encodeURIComponent(q)}`),
+  passageSimilarity: (query, chunkIds) =>
+    request("/api/passage_similarity", { method: "POST", body: JSON.stringify({ query, chunk_ids: chunkIds }) }),
   traces: (limit = 20) => request(`/api/traces?limit=${limit}`),
   trace: (traceId) => request(`/api/traces/${encodeURIComponent(traceId)}`),
 };
@@ -69,7 +75,7 @@ export function exploreStream({ question, userId, scope }, onEvent, signal) {
   return ndjson("/api/explore", { question, user_id: userId, scope }, onEvent, signal);
 }
 
-// Ask panel: action events, then {event: "delta", text} … {event: "done", answer, evidence_ids, removed}; full list in legalrag/explore/chat.py.
+// Ask panel: action events, then {event: "delta", text} … {event: "done", answer, evidence_ids, removed, corrected}; full list in legalrag/explore/chat.py.
 export function chatStream(body, onEvent, signal) {
   return ndjson("/api/chat", body, onEvent, signal);
 }

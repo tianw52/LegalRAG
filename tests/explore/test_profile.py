@@ -12,8 +12,8 @@ def test_province_codes_are_strings() -> None:
 
 def test_province_codes_match_ingestion_jurisdictions() -> None:
     """Every province option must be a jurisdiction the index can contain."""
-    courts, rules = _court_config()
-    known = {j for _, j in courts.values()} | {j for _, j in rules}
+    cfg = _court_config()
+    known = {j for _, j in cfg["courts"].values()} | {j for _, j in cfg["rules"]}
     for p in profile_options()["provinces"]:
         if not p.get("all_of_canada"):
             assert p["code"] in known, p

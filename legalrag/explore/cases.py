@@ -12,7 +12,9 @@ Rules:
   kept, so dedup never changes a case's relevance.
 * **Bands are relative to the question:** with μ and σ the mean and (population)
   standard deviation of *all* rerank scores for the question, a case is
-  ``strong`` at ≥ μ + σ, ``related`` at ≥ μ, otherwise ``weak``.
+  ``strong`` at ≥ μ + σ, ``related`` at ≥ μ, otherwise ``weak``.  When no score
+  reaches μ + σ (most scores near 1), ``strong`` starts halfway between μ and the
+  best score.
 * **Generator passages** go round-robin over the cases the judge kept (best
   passage of each case, then each case's second, …) so every kept case is
   represented within the limit.
@@ -61,7 +63,9 @@ def relevance_bands(scores: Sequence[float | None]) -> dict[str, float]:
         return {"strong": 1.0, "related": 1.0}
     mu = statistics.fmean(values)
     sigma = statistics.pstdev(values)
-    return {"strong": round(mu + sigma, 4), "related": round(mu, 4)}
+    best = max(values)
+    strong = mu + sigma if mu + sigma <= best else (mu + best) / 2
+    return {"strong": round(strong, 4), "related": round(mu, 4)}
 
 
 def band(score: float | None, bands: dict[str, float]) -> Band:
@@ -91,6 +95,7 @@ def group_cases(evidence: Sequence[Evidence]) -> list[dict[str, Any]]:
                 "case_name": ev.case_name,
                 "court": ev.court,
                 "court_abbrev": ev.court_abbrev,
+                "court_level": ev.court_level,
                 "jurisdiction": ev.jurisdiction,
                 "year": ev.year,
                 "doc_type": ev.doc_type,

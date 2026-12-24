@@ -8,6 +8,8 @@ export const TABS = [
   { id: "outcomes", label: "Outcomes" },
   { id: "timeline", label: "Timeline" },
   { id: "relations", label: "Relations" },
+  { id: "place", label: "Case map" },
+  { id: "map", label: "Similar cases" },
   { id: "chat", label: "From chat" },
 ];
 export const TAB_LABEL = Object.fromEntries(TABS.map((t) => [t.id, t.label]));

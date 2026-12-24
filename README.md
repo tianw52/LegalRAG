@@ -206,7 +206,7 @@ Open **http://localhost:5173**. Vite forwards `/api` to the API on port 8000.
    files in `data/app/profiles/`.
 2. **Build your profile:** province (sets the jurisdiction filter), familiarity with the
    law, why you're here, topics.
-3. **Ask a question**, or click one of the four benchmark questions (two from your
+3. **Ask a question**, or click one of the four example questions (two from your
    province, two on federal law). Those open instantly: they are precomputed demos
    (`data/demos/`, built by `scripts/build_demos.py`).
 4. **Explore the tabs:** Overview, What-if, Sources, Timeline, Relations. While a live run

@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
 import DemoViz from "../components/DemoViz.jsx";
-import { Pending, Segmented, SourceLinks, TabHead } from "../components/primitives.jsx";
+import SourceRows from "../components/SourceRows.jsx";
+import { Pending, Segmented, TabHead } from "../components/primitives.jsx";
 import { evidenceIndex } from "../lib/exploration.js";
+import { cleanDetail, isOutline, leftOut, sourcesOf } from "../lib/outline.js";
+import { useKept } from "../lib/useKept.js";
 
 // Agent-chosen relation maps (0–3, decided by the planner), one at a time.
-export default function RelationsTab({ run, openEvidence, onLook }) {
+export default function RelationsTab({ run, openEvidence, onLook, chatOpen }) {
   const planned = run.plan?.views || [];
   const built = run.viewOrder.map((id) => run.views[id]).filter((v) => v.source === "agent");
-  const [current, setCurrent] = useState(null);
+  const [current, setCurrent] = useKept(run.plan, "map", null);
   const [selection, setSelection] = useState(null);
   const evidenceById = useMemo(() => evidenceIndex(run), [run.evidence]); // eslint-disable-line react-hooks/exhaustive-deps
   const topic = run.plan?.topic || "Relations";
@@ -28,7 +31,7 @@ export default function RelationsTab({ run, openEvidence, onLook }) {
           <h2 className="lbl band-label">Relations</h2>
           <div className="band-body">
             <p className="lead">No extra maps for this question.</p>
-            <p className="muted">{run.plan.extra_views_reason}</p>
+            <p className="muted">{cleanDetail(run.plan.extra_views_reason, evidenceById)}</p>
           </div>
         </section>
       </>
@@ -40,7 +43,9 @@ export default function RelationsTab({ run, openEvidence, onLook }) {
   const index = Number(activeId.split("_")[1]);
   const view = built.find((v) => v.view_id === activeId);
   const error = run.viewErrors?.[activeId];
-  const hidden = view?.audit?.unbacked_items || 0;
+  const list = view && isOutline(view.spec);
+  const why = cleanDetail(planned[index]?.why_useful || planned[index]?.focus, evidenceById);
+  const hidden = list ? leftOut(view.spec.items) : view?.audit?.unbacked_items || 0;
 
   return (
     <>
@@ -61,11 +66,14 @@ export default function RelationsTab({ run, openEvidence, onLook }) {
       <div className="split">
         <section className="split-main wide">
           {options.length === 1 && <h2 className="disp h-m">{planned[0].title}</h2>}
-          <p className="muted">{planned[index]?.purpose}</p>
+          <p className="muted">{cleanDetail(planned[index]?.purpose, evidenceById)}</p>
+          {list && why && <p className="muted map-why"><b>Why this map</b> {why}</p>}
           {view ? (
             <DemoViz
               spec={view.spec}
               evidenceById={evidenceById}
+              onOpen={openEvidence}
+              chatOpen={chatOpen}
               onSelect={(s) => {
                 setSelection(s);
                 if (s) onLook(s.label);
@@ -80,22 +88,26 @@ export default function RelationsTab({ run, openEvidence, onLook }) {
             <p className="small muted">{hidden} item{hidden > 1 ? "s" : ""} not backed by a retrieved source {hidden > 1 ? "were" : "was"} hidden.</p>
           )}
         </section>
-        <aside className="split-side right" aria-live="polite">
-          {selection ? (
-            <>
-              <span className="lbl">Selected</span>
-              <span className="disp h-s">{selection.label}</span>
-              {selection.detail && <p className="muted">{selection.detail}</p>}
-              <SourceLinks ids={selection.evidenceIds} onOpen={openEvidence} />
-            </>
-          ) : (
-            <>
-              <span className="lbl">Why this map</span>
-              <p className="muted">{planned[index]?.why_useful || planned[index]?.focus}</p>
-              <p className="small muted">Click any item to see the passages behind it.</p>
-            </>
-          )}
-        </aside>
+        {!list && (
+          <aside className="split-side right" aria-live="polite">
+            <div className="side-stay">
+              {selection ? (
+                <>
+                  <span className="lbl">Selected</span>
+                  <span className="disp h-s">{selection.label}</span>
+                  {selection.detail && <p className="muted">{selection.detail}</p>}
+                  <SourceRows sources={sourcesOf(selection.evidenceIds, evidenceById)} onOpen={openEvidence} />
+                </>
+              ) : (
+                <>
+                  <span className="lbl">Why this map</span>
+                  <p className="muted">{why}</p>
+                  <p className="small muted">Click any item to see the passages behind it.</p>
+                </>
+              )}
+            </div>
+          </aside>
+        )}
       </div>
     </>
   );

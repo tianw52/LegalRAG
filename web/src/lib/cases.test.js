@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bandOf, caseColor, colorLegend, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, hasOutcomes, outcomeLabel, runCases,
+  bandOf, caseColor, colorLegend, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, courtOrPlace, hasOutcomes, outcomeLabel, runCases,
 } from "./cases.js";
 
 const doc = (id, extra = {}) => ({ doc_id: id, evidence_ids: ["e1"], jurisdiction: "BC", doc_type: "case", ...extra });
@@ -36,18 +36,21 @@ test("filterCases applies every facet; skip leaves one out", () => {
   assert.equal(filterCases(CASES, { court_level: null }).length, 4); // null = no filter
 });
 
-test("facetCounts counts under the other filters, in display order, skipping n/a", () => {
+test("facetCounts counts under the other filters, in display order, skipping n/a; a value without cases stays, with 0", () => {
   const levels = facetCounts(CASES, "court_level", {});
   assert.deepEqual(levels.map((x) => [x.value, x.count]), [["appeal", 1], ["superior", 1], ["tribunal", 1]]);
   const outcomes = facetCounts(CASES, "outcome", { jurisdiction: "local" }, { province: "BC" });
-  assert.deepEqual(outcomes.map((x) => x.value), ["earlier_decision_reviewed", "unknown"]);
+  assert.deepEqual(outcomes.filter((x) => x.count).map((x) => x.value), ["earlier_decision_reviewed", "unknown"]);
   const juris = facetCounts(CASES, "jurisdiction", { outcome: "sent_back" }, { province: "BC", provinceLabel: "British Columbia" });
-  assert.deepEqual(juris.map((x) => [x.label, x.count]), [["Federal", 1]]);
+  assert.deepEqual(juris.filter((x) => x.count).map((x) => [x.label, x.count]), [["Federal", 1]]);
+  assert.deepEqual(juris.map((x) => x.value), facetCounts(CASES, "jurisdiction", {}, { province: "BC" }).map((x) => x.value));
   assert.ok(juris[0].color.startsWith("var("));
 });
 
 test("labels, colours and outcome text", () => {
-  assert.equal(facetLabel("jurisdiction", "local", "Saskatchewan"), "Saskatchewan");
+  assert.equal(facetLabel("jurisdiction", "local", "Saskatchewan"), "Your province (SK)");
+  assert.equal(facetLabel("jurisdiction", "local"), "Your province");
+  assert.equal(facetLabel("jurisdiction", "unknown", "Saskatchewan"), "Court not identified");
   assert.equal(facetLabel("court_level", "apex"), "Supreme Court");
   assert.equal(caseColor(CASES[1], "outcome"), "var(--won-brought)");
   assert.equal(caseColor(CASES[3], "outcome"), "var(--won-unclear)");
@@ -129,6 +132,25 @@ test("statute, parties and years filters; their chip labels", () => {
 
 test("colorLegend lists only the colours present", () => {
   const legend = colorLegend(CASES, "jurisdiction", { province: "BC", provinceLabel: "British Columbia" });
-  assert.deepEqual(legend.map((x) => x.label), ["British Columbia", "Federal"]);
+  assert.deepEqual(legend.map((x) => x.label), ["Your province (BC)", "Federal"]);
   assert.deepEqual(colorLegend(CASES, "outcome").map((x) => x.key), ["brought", "answered", "unclear"]);
+});
+
+test("courtOrPlace names the court, else the province", () => {
+  assert.equal(courtOrPlace({ court: "Supreme Court of Canada", jurisdiction: "federal" }), "Supreme Court of Canada");
+  assert.equal(courtOrPlace({ court: null, jurisdiction: "ON" }), "Ontario");
+  assert.equal(courtOrPlace({ court: null, jurisdiction: "unknown" }), null);
+});
+
+test("weight and no-lawyer facets follow the province and the cards", () => {
+  const cases = runCases(run([
+    doc("a", { card: { ...card("appeal", "sent_back"), self_represented: true } }),
+    doc("b", { jurisdiction: "ON", card: card("appeal", "sent_back") }),
+    doc("s", { jurisdiction: "federal", doc_type: "statute", card: { court_level: "n/a" } }),
+  ]));
+  assert.deepEqual(facetCounts(cases, "weight", {}, { province: "BC" }).map((x) => [x.label, x.count]),
+    [["Written law", 1], ["Must be followed", 1], ["Can help", 1]]);
+  assert.deepEqual(filterCases(cases, { weight: "must" }, { province: "ON" }).map((c) => c.doc_id), ["b"]);
+  assert.deepEqual(facetCounts(cases, "self_rep").map((x) => [x.label, x.count]), [["Someone had no lawyer", 1]]);
+  assert.equal(facetLabel("weight", "usual"), "Usually followed");
 });

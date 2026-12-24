@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { spearman } from "../lib/relevance.js";
 import Meta from "./Meta.jsx";
 
 // "Under the hood" drawer: renders GET /api/traces/{id} (legalrag/explore/trace.py).
@@ -54,6 +55,7 @@ export default function TracePanel({ traceId, live, onClose }) {
             <StepTimeline steps={trace.steps} total={trace.total_s} />
             <QuerySection question={trace.question} formulate={step("formulate")} />
             <RetrievalSection retrieve={step("retrieve")} rerank={step("rerank")} />
+            <EmbeddingCompare retrieve={step("retrieve")} rerank={step("rerank")} />
             <LlmSection calls={trace.llm_calls} />
           </div>
         )}
@@ -151,6 +153,55 @@ function RetrievalSection({ retrieve, rerank }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+function EmbeddingCompare({ retrieve, rerank }) {
+  const [scores, setScores] = useState(null);
+  const [error, setError] = useState("");
+  if (!retrieve?.candidates?.length || !rerank?.scores?.length) return null;
+  const byRank = {};
+  rerank.scores.forEach((s) => (byRank[s.retrieval_rank] = s));
+  const rows = retrieve.candidates
+    .map((c) => ({ ...c, rerank: byRank[c.retrieval_rank], cos: scores?.[c.chunk_id] }))
+    .filter((r) => r.rerank && r.cos != null);
+  const rho = rows.length ? spearman(rows.map((r) => r.cos), rows.map((r) => r.rerank.rerank_score)) : null;
+  const byCos = [...rows].sort((a, b) => b.cos - a.cos);
+  const keep = rerank.keep || 0;
+  const topCos = new Set(byCos.slice(0, keep).map((r) => r.chunk_id));
+  const lifted = rows.filter((r) => r.rerank.kept && !topCos.has(r.chunk_id)).length;
+  const load = () => {
+    setError("");
+    api.passageSimilarity(rerank.query, retrieve.candidates.map((c) => c.chunk_id))
+      .then((r) => setScores(r.scores)).catch((e) => setError(e.message));
+  };
+  return (
+    <section>
+      <h3>Embedding vs reranker</h3>
+      {!scores && <button type="button" className="btn ghost small" onClick={load}>Compare with embedding scores</button>}
+      {error && <p className="error small">{error}</p>}
+      {scores && (
+        <>
+          <p className="small">
+            Rank agreement (Spearman) {rho == null ? "n/a" : rho.toFixed(2)} over {rows.length} candidates.
+            {keep > 0 && ` ${lifted} of the ${keep} kept passages would not be in the embedding's top ${keep}.`}
+          </p>
+          <div className="table-wrap">
+            <table className="trace-table">
+              <thead><tr><th>Embedding cosine</th><th>Embedding #</th><th>Rerank #</th><th>Kept</th><th>Citation</th></tr></thead>
+              <tbody>
+                {byCos.map((r, i) => (
+                  <tr key={r.chunk_id} className={r.rerank.kept ? "kept" : ""}>
+                    <td>{r.cos.toFixed(3)}</td><td>{i + 1}</td><td>{r.rerank.rerank_rank}</td>
+                    <td>{r.rerank.kept ? "✓" : ""}</td><td>{r.citation}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

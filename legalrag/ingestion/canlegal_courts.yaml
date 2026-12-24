@@ -31,10 +31,14 @@ courts:
   ABCJ:    ["Alberta Court of Justice", "AB"]
   AHRC:    ["Alberta Human Rights Commission", "AB"]
   ALRB:    ["Alberta Labour Relations Board", "AB"]
+  ABLERB:  ["Law Enforcement Review Board (Alberta)", "AB"]
+  ABOIPC:  ["Office of the Information and Privacy Commissioner of Alberta", "AB"]
+  ABGAA:   ["Labour arbitration (Alberta)", "AB"]
   SKCA:    ["Court of Appeal for Saskatchewan", "SK"]
   SKQB:    ["Court of Queen's Bench for Saskatchewan", "SK"]
   SKKB:    ["Court of King's Bench for Saskatchewan", "SK"]
   SKPC:    ["Provincial Court of Saskatchewan", "SK"]
+  SKLA:    ["Labour arbitration (Saskatchewan)", "SK"]
   MBCA:    ["Court of Appeal of Manitoba", "MB"]
   MBQB:    ["Court of Queen's Bench of Manitoba", "MB"]
   ONCA:    ["Court of Appeal for Ontario", "ON"]
@@ -42,7 +46,9 @@ courts:
   ONSCDC:  ["Ontario Superior Court of Justice (Divisional Court)", "ON"]
   ONSCSM:  ["Ontario Superior Court of Justice (Small Claims)", "ON"]
   ONCJ:    ["Ontario Court of Justice", "ON"]
+  ONLA:    ["Labour arbitration (Ontario)", "ON"]
   HRTO:    ["Human Rights Tribunal of Ontario", "ON"]
+  OLRB:    ["Ontario Labour Relations Board", "ON"]
   QCCA:    ["Court of Appeal of Quebec", "QC"]
   QCCS:    ["Superior Court of Quebec", "QC"]
   QCCQ:    ["Court of Quebec", "QC"]
@@ -62,13 +68,77 @@ courts:
   NLTD:    ["Supreme Court of Newfoundland and Labrador (Trial Division)", "NL"]
   NLPC:    ["Provincial Court of Newfoundland and Labrador", "NL"]
   YKCA:    ["Court of Appeal of Yukon", "YT"]
+  YKHRC:   ["Yukon Human Rights Commission", "YT"]
   YKSC:    ["Supreme Court of Yukon", "YT"]
   YKTC:    ["Territorial Court of Yukon", "YT"]
   NWTCA:   ["Court of Appeal for the Northwest Territories", "NT"]
   NWTSC:   ["Supreme Court of the Northwest Territories", "NT"]
   NWTTC:   ["Territorial Court of the Northwest Territories", "NT"]
 
-# For original_source == UNKNOWN or STATUTE: first regex that matches
+canlii_databases:
+  onhrt: HRTO
+  abhrc: AHRC
+  onlrb: OLRB
+
+reviewed_years:
+  "Canada (Attorney General) v Marier": 2012   # the latest date in the reasons
+  "BCREG/168": 2009       # BC Reg 168/2009
+  "ALTAREG/191": 2021     # Alta Reg 191/2021
+  "NLR/57": 2019          # NLR 57/19
+  "OREG/114": 1999        # O Reg 114/99
+  "SOR/90-688a": 1990
+
+reviewed_courts:
+  SCC:     # judges of the Court, or an appeal from a provincial court of appeal
+    - 1956 CARSWELLONT 77
+    - 1983 CANLII 51
+    - 1987 CARSWELLNAT 907
+    - 1988 CANLII 52
+    - 1990 CANLII 56
+    - 1993 CANLII 112
+    - 1994 CANLII 39
+    - 1994 CANLII 97
+    - 1996 CANLII 230
+    - 1997 CANLII 374
+    - 1999 CANLII 646
+    - 1999 CANLII 652
+  FCA:     # judicial review of an umpire or of the Tax Court (s. 28 Federal Court Act)
+    - Canada (Attorney General) v Marier
+    - 1985 CANLII 5582
+    - 1986 CANLII 6775
+    - 1986 CANLII 6794
+    - 1996 CANLII 3983
+    - 1997 CANLII 4807
+    - 1997 CANLII 5609
+    - 2000 CANLII 15606
+    - 1984 CARSWELLNAT 154
+    - 1985 CARSWELLNAT 137
+    - 1986 CARSWELLNAT 204
+    - 1993 CARSWELLNAT 281
+    - 1994 CARSWELLNAT 834
+    - 1996 CARSWELLNAT 350
+  TCC:     # appeals from the Minister's decision that a job was or was not insurable
+    - 2000 CARSWELLNAT 3624
+    - 2000 CARSWELLNAT 4375
+    - 2001 CARSWELLNAT 3785
+    - 2002 CARSWELLNAT 314
+    - 2002 CARSWELLNAT 3804
+  ONCA:    [1999 CANLII 3686]
+  ONSC:    [1997 CANLII 12326, 2004 CANLII 30886, 2005 CANLII 3479]
+  OLRB:    [2025 CANLII 49004, 2016 CARSWELLONT 5911, 2018 CARSWELLONT 4537]
+  ONSCDC:  [1993 CANLII 8526]
+  ONLA:    [1999 CARSWELLONT 5423, 2014 CARSWELLONT 16474]
+  SKLA:    [2025 CARSWELLSASK 220]
+  QCCA:    [2001 CARSWELLQUE 2950, "Cyla Investment Corporation v Mont-Royal (Ville), [1984] JQ no 790"]
+  NBQB:    [1983 CARSWELLNB 360, 1986 CARSWELLNB 355]
+  NSCA:    ["Lord Nelson Hotel Ltd v Cambrian Construction Ltd, [1976] NSJ No 5"]
+  NLSCTD:  [1984 CARSWELLNFLD 20, 1999 CANLII 19133, 2015 CANLII 62884, 2016 CANLII 71654]
+  NLPC:    [2008 CANLII 31330]
+  ABOIPC:  [2025 CANLII 15602, 2012 CARSWELLALTA 2010, 2022 CARSWELLALTA 2961]
+  ABGAA:   [2024 CANLII 68666, 2001 CARSWELLALTA 2596, 2022 CARSWELLALTA 3140]
+  ALRB:    [2021 CARSWELLALTA 2357]   # appeal of employment standards orders
+
+# For rows still without a court, and statutes: first regex that matches
 # "<citation> <name>" wins.  Order matters (e.g. SOR/ before SO).
 # Prefix a pattern with (?i) for case-insensitive matching.
 # Rows matching nothing get jurisdiction "unknown".
@@ -94,11 +164,11 @@ citation_rules:
   - ['(?i)CARSWELLNFLD', "NL"]
   - ['(?i)CARSWELLYUK', "YT"]
   - ['(?i)CARSWELLNWT', "NT"]
-  - ['^(SOR|SI)/|\bR\.?S\.?C\.? |\bS\.?C\.? \d{4}|\bC\.?R\.?C\.?\b', "federal"]
-  - ['\bR\.?S\.?O\.? |\bS\.?O\.? \d{4}|\bO\.? ?Reg\b', "ON"]
+  - ['^(SOR|SI)/|\bR\.?S\.?C\.?,? |\bS\.?C\.? \d{4}|\bC\.?R\.?C\.?\b|Constitution Act, 1982', "federal"]
+  - ['^OREG/|\bR\.?R\.?O\.? \d{4}|\bR\.?S\.?O\.? |\bS\.?O\.? \d{4}|\bO\.? ?Reg\b', "ON"]
   - ['ALTAREG|Alta Reg|\bR\.?S\.?A\.? |\bS\.?A\.? \d{4}', "AB"]
   - ['\bR\.?S\.?B\.?C\.? |\bS\.?B\.?C\.? \d{4}|\bB\.?C\.? Reg\b', "BC"]
-  - ['\bR\.?S\.?S\.? |\bS\.?S\.? \d{4}', "SK"]
+  - ['\bSask Gaz\b|\bR\.?S\.?S\.? |\bS\.?S\.? \d{4}', "SK"]
   - ['\bC\.?C\.?S\.?M\.?\b|\bS\.?M\.? \d{4}', "MB"]
   - ['\bCQLR\b|\bRLRQ\b', "QC"]
   - ['\bR\.?S\.?N\.?B\.? |\bS\.?N\.?B\.? \d{4}', "NB"]
@@ -123,7 +193,7 @@ court_levels:
   appeal:     [FCA, BCCA, ABCA, SKCA, MBCA, ONCA, ONSCDC, QCCA, NBCA, NSCA, PECA, PESCAD, NLCA, YKCA, NWTCA]
   superior:   [FC, FCT, TCC, BCSC, ABQB, ABKB, SKQB, SKKB, MBQB, ONSC, QCCS, NBQB, NBKB, NSSC, PESCTD, NLSC, NLSCTD, NLTD, YKSC, NWTSC]
   provincial: [BCPC, ABPC, ABCJ, SKPC, ONCJ, ONSCSM, QCCQ, NSPC, NSSM, NLPC, YKTC, NWTTC]
-  tribunal:   [CHRT, SST, BCHRT, BCCRT, AHRC, ALRB, HRTO]
+  tribunal:   [CHRT, SST, BCHRT, BCCRT, AHRC, ALRB, ABLERB, ABOIPC, ABGAA, SKLA, ONLA, HRTO, OLRB, YKHRC]
   other:      [CM]
 
 # For rows without a usable code: first regex matching "<citation> <name>" wins.

@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import AppHeader, { ProfileControls } from "./components/AppHeader.jsx";
 import { readStored, writeStored } from "./lib/storage.js";
 import { useExplorations } from "./lib/useExplorations.js";
+import { HOME, useNav } from "./lib/useNav.js";
 import Exploration from "./pages/Exploration.jsx";
 import Home from "./pages/Home.jsx";
 import Login from "./pages/Login.jsx";
@@ -14,11 +15,10 @@ const USER_KEY = "legalrag.userId";
 export default function App() {
   const [options, setOptions] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [page, setPage] = useState("home"); // home | explore
+  const [nav, go] = useNav();
   const [booting, setBooting] = useState(true);
   const [error, setError] = useState("");
-  const { runs, active, setActiveId, explore, openDemo, updateRun } = useExplorations(profile?.user_id);
+  const { runs, active, explore, openDemo, updateRun, forget } = useExplorations(profile?.user_id, nav.runId);
 
   useEffect(() => {
     (async () => {
@@ -46,16 +46,16 @@ export default function App() {
       />
     );
   }
-  if (!profile.onboarded || editingProfile) {
+  if (!profile.onboarded || nav.page === "profile") {
     return (
       <Onboarding
         options={options}
         profile={profile}
         onDone={(p) => {
           setProfile(p);
-          setEditingProfile(false);
+          if (nav.page === "profile") window.history.back();
         }}
-        onCancel={profile.onboarded ? () => setEditingProfile(false) : null}
+        onCancel={profile.onboarded ? () => window.history.back() : null}
       />
     );
   }
@@ -65,19 +65,20 @@ export default function App() {
   const allCanada = !provinceOption || !!provinceOption.all_of_canada;
   const provinceLabel = allCanada ? "All of Canada" : provinceOption.label;
   const userProvince = allCanada ? null : profile.province;
-  const goHome = () => setPage("home");
-  const startExplore = (question, scope) => {
-    setPage("explore");
+  const goHome = () => {
+    if (nav.page !== "home") go(HOME);
     window.scrollTo({ top: 0 });
-    explore(question, scope, userProvince);
   };
+  const openRun = (runId) => {
+    go({ page: "explore", runId, tab: "overview" });
+    window.scrollTo({ top: 0 });
+  };
+  const startExplore = (question, scope) => openRun(explore(question, scope, userProvince));
   // Benchmark examples open their precomputed demo instantly; live run otherwise
   const startExample = async (ex) => {
     if (!ex.demo) return startExplore(ex.text);
     try {
-      await openDemo(ex.query_id);
-      setPage("explore");
-      window.scrollTo({ top: 0 });
+      openRun(await openDemo(ex.query_id));
     } catch {
       startExplore(ex.text);
     }
@@ -92,11 +93,12 @@ export default function App() {
           <ProfileControls
             profile={profile}
             provinceLabel={showProvince ? provinceLabel : null}
-            onEditProfile={() => setEditingProfile(true)}
+            onEditProfile={() => go({ page: "profile" })}
             onLogout={() => {
               writeStored(USER_KEY, null);
+              forget();
               setProfile(null);
-              setPage("home");
+              go(HOME, { replace: true });
             }}
           />
         </>
@@ -104,11 +106,13 @@ export default function App() {
     />
   );
 
-  if (page === "explore" && active) {
+  if (nav.page === "explore" && active) {
     return (
       <Exploration
         key={active.id}
         run={active}
+        nav={nav}
+        go={go}
         profile={profile}
         options={options}
         userProvince={userProvince}
@@ -139,10 +143,7 @@ export default function App() {
       runs={runs}
       onExplore={startExplore}
       onExample={startExample}
-      onOpenRun={(id) => {
-        setActiveId(id);
-        setPage("explore");
-      }}
+      onOpenRun={openRun}
     />
   );
 }

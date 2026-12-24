@@ -13,8 +13,6 @@ from typing import Any
 
 from legalrag.explore.schemas import Evidence
 
-# field → label shown on the chart.  Metadata fields come from the index;
-# card fields come from the case cards (outcomes were read from each decision by an LLM).
 METADATA_FIELDS: dict[str, str] = {
     "court": "Court",
     "court_abbrev": "Court (short)",
@@ -29,7 +27,6 @@ CARD_FIELDS: dict[str, str] = {
 }
 UNKNOWN = "Unknown"
 _JURISDICTION_EXTRA = {"federal": "Federal", "unknown": UNKNOWN}
-# card keys → labels, as in web/src/lib/cases.js
 _CARD_LABELS: dict[str, dict[str, str]] = {
     "court_level": {"apex": "Supreme Court", "appeal": "Appeal courts", "superior": "Superior courts",
                     "provincial": "Provincial courts", "tribunal": "Tribunals", "other": "Other"},
@@ -58,11 +55,22 @@ def _card_value(card: dict[str, Any], field: str) -> str | None:
     return _CARD_LABELS[field].get(key) if key else None
 
 
+def field_label(field: str) -> str:
+    """"court_level" → "Court level" (the name itself when unknown)."""
+    return {**METADATA_FIELDS, **CARD_FIELDS}.get(field, field)
+
+
 def available_fields(cards: dict[str, dict[str, Any]]) -> dict[str, str]:
     fields = dict(METADATA_FIELDS)
     if cards:
         fields.update(CARD_FIELDS)
     return fields
+
+
+def case_passages(passages: list[Evidence]) -> list[Evidence]:
+    """Passages of court and tribunal decisions, best rank first.  A statute is a source, not a case."""
+    return sorted((p for p in passages if p.kind == "passage" and p.doc_id and p.doc_type != "statute"),
+                  key=lambda p: p.rank or 0)
 
 
 def case_counts(
@@ -83,7 +91,9 @@ def case_counts(
         raise ValueError(f"unknown field {field!r}; available: {', '.join(fields)}")
 
     cases: OrderedDict[str, dict[str, Any]] = OrderedDict()
-    for ev in sorted((p for p in passages if p.kind == "passage" and p.doc_id), key=lambda p: p.rank or 0):
+    counted = (sorted((p for p in passages if p.kind == "passage" and p.doc_id), key=lambda p: p.rank or 0)
+               if field == "doc_type" else case_passages(passages))
+    for ev in counted:
         case = cases.setdefault(ev.doc_id, {"evidence_ids": [], "ev": ev})
         case["evidence_ids"].append(ev.evidence_id)
 
@@ -107,6 +117,7 @@ def case_counts(
     else:
         ordered.sort(key=lambda b: (b["label"] == UNKNOWN, -b["count"], b["label"]))
     return {"field": field, "label": fields[field], "total_cases": len(cases),
+            "noun": "document" if field == "doc_type" else "case",
             "from_cards": field in CARD_FIELDS, "bars": ordered}
 
 
@@ -115,7 +126,7 @@ def public(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "bars": [{k: v for k, v in b.items() if not k.startswith("_")} for b in result["bars"]]}
 
 
-MAX_SERIES = 6  # colours in a split bar; smaller groups fold into "Other"
+MAX_SERIES = 6
 OTHER = "Other"
 
 
@@ -169,13 +180,21 @@ def _per_doc(bar: dict[str, Any]) -> list[list[str]]:
 
 def counts_text(result: dict[str, Any]) -> str:
     """Plain summary the chat model may quote (numbers are exact)."""
+    noun = result.get("noun", "case")
+
     def one(b: dict[str, Any]) -> str:
-        line = f"{b['label']}: {b['count']} case{'s' if b['count'] != 1 else ''} [{', '.join(b['evidence_ids'][:6])}]"
+        line = f"{b['label']}: {b['count']} {noun}{'s' if b['count'] != 1 else ''} (passages {', '.join(b['evidence_ids'][:6])})"
         if b.get("segments"):
             line += " (" + ", ".join(f"{s['label']} {s['count']}" for s in b["segments"]) + ")"
         return line
 
-    head = f"{result['total_cases']} distinct cases by {result['label'].lower()}"
+    head = (f"{result['total_cases']} distinct {noun}s by {result['label'].lower()} (each number counts {noun}s; "
+            f"a {noun} can have several passages, so never count the passage ids)")
     if result.get("by"):
         head += f", split by {result['by_label'].lower()}"
-    return head + ": " + "; ".join(one(b) for b in result["bars"])
+    text = head + ": " + "; ".join(one(b) for b in result["bars"])
+    if "succeeded" in (result["field"], result.get("by")):
+        text += (" Note: 'side that brought the case' is whoever started this proceeding (in an appeal, the "
+                 "appellant), which may be either party. Do not say it was the worker, tenant, employer, "
+                 "landlord or government unless a cited passage says so.")
+    return text

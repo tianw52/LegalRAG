@@ -10,20 +10,27 @@ Prompts: legalrag/prompts/explore_views.yaml.  Schemas: explore/schemas.py.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
+    PartDeltaEvent,
+    PartStartEvent,
     RetryPromptPart,
     SystemPromptPart,
     TextPart,
+    TextPartDelta,
     ThinkingPart,
     UserPromptPart,
 )
 
+from legalrag.explore import legal_test
 from legalrag.explore.cases import band, group_cases
 from legalrag.explore.profile import UserProfile, profile_options
 from legalrag.explore.schemas import (
@@ -31,9 +38,11 @@ from legalrag.explore.schemas import (
     Evidence,
     ExplorationPlan,
     FactToggleOutput,
+    LegalTestOutput,
     PlannedView,
     QueryRewriteOutput,
     View,
+    YesFollows,
 )
 from legalrag.explore.trace import Trace
 from legalrag.prompts.loader import load_prompt
@@ -170,6 +179,18 @@ def format_evidence(evidence: list[Evidence], limit: int) -> str:
     return "\n\n".join(lines)
 
 
+_OWN = re.compile(r"\bI\b|\b(?:me|my|mine|myself|we|us|our|ours)\b|\b(?:My|We|Our)\b")
+
+
+def reader_rule(question: str) -> str:
+    """How texts name the person a view is about.  Someone who asks about "a person who enters my home" is not that person."""
+    if _OWN.search(question):
+        return ('The question is about the reader\'s own situation: write "you" for the person who asked, and name '
+                'anyone else ("your child", "the worker"). Never write "the user".')
+    return ('The question is about the law in general: name people by their role ("the person", "the plaintiff", '
+            '"the officer"). Do not write "you" or "your".')
+
+
 def prompt_context(question: str, profile: UserProfile | None, evidence_text: str) -> dict[str, str]:
     opts = profile_options()
     fam = {f["key"]: f for f in opts["familiarity"]}
@@ -178,6 +199,7 @@ def prompt_context(question: str, profile: UserProfile | None, evidence_text: st
     p = profile
     return {
         "question": question,
+        "reader": reader_rule(question),
         "evidence": evidence_text,
         "audience": fam.get(p.familiarity if p else "", fam["some"])["audience"],
         "goal_hint": goals.get(p.goal if p else "", goals["explore"])["planner_hint"],
@@ -246,12 +268,59 @@ async def plan(ctx: dict[str, str], trace: Trace | None = None) -> ExplorationPl
     return out
 
 
+_PART_NAME = re.compile(r'"(?:label|event|question)"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+
+def part_reader(on_part: Callable[[int, str], None]) -> Callable[..., Awaitable[None]]:
+    """Event stream handler that reports each part of a graph as the model finishes naming it: (count, name)."""
+    state = {"text": "", "seen": 0}
+
+    async def handle(ctx: Any, events: Any) -> None:
+        async for event in events:
+            if isinstance(event, PartStartEvent):
+                state["text"], state["seen"] = "", 0
+                part = event.part
+                piece = part.content if isinstance(part, TextPart) else getattr(part, "args", None)
+            elif isinstance(event, PartDeltaEvent):
+                delta = event.delta
+                piece = delta.content_delta if isinstance(delta, TextPartDelta) else getattr(delta, "args_delta", None)
+            else:
+                continue
+            if not isinstance(piece, str) or not piece:
+                continue
+            state["text"] += piece
+            names = _PART_NAME.findall(state["text"])
+            if len(names) > state["seen"]:
+                state["seen"] = len(names)
+                on_part(len(names), json.loads(names[-1], strict=False))
+
+    return handle
+
+
+async def _turn_reversed(test: LegalTestOutput, trace: Trace | None, label: str) -> None:
+    """Put results the model wrote under the opposite answer in their place; the test stays as it is if this fails."""
+    cfg = load_prompt("explore_views")["legal_test_check"]
+    agent = _agent(YesFollows, cfg["system"])
+
+    async def ask(question: str, a: str, b: str) -> YesFollows:
+        return await run_agent(agent, cfg["user"].format(question=question, a=a, b=b), trace, label)
+
+    try:
+        turned = await legal_test.turn_reversed(test, ask)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Legal test not checked: %r", exc)
+        return
+    if turned:
+        logger.info("Legal test: answers swapped for %s", ", ".join(turned))
+
+
 async def build_adhoc(
     planned: PlannedView,
     index: int,
     ctx: dict[str, str],
     valid_ids: set[str],
     trace: Trace | None = None,
+    on_part: Callable[[int, str], None] | None = None,
 ) -> View:
     prompts = load_prompt("explore_views")
     entry = prompts["catalog"][planned.kind]
@@ -259,9 +328,14 @@ async def build_adhoc(
     user = prompts["builder_user"].format(
         **ctx, view_title=planned.title, view_purpose=planned.purpose, view_focus=planned.focus
     )
-    out = await run_agent(_agent(ADHOC_OUTPUTS[planned.kind], system), user, trace, f"adhoc_{index}:{planned.kind}")
+    out = await run_agent(_agent(ADHOC_OUTPUTS[planned.kind], system), user, trace, f"adhoc_{index}:{planned.kind}",
+                          **({"event_stream_handler": part_reader(on_part)} if on_part else {}))
     renderer = entry["renderer"]
-    body = out.model_dump()
+    if planned.kind == "legal_test":
+        await _turn_reversed(out, trace, f"adhoc_{index}:check")
+        body = {"items": [n.model_dump() for n in legal_test.tree_items(out)]}
+    else:
+        body = out.model_dump()
     # Shape into the Demo renderer's spec format
     spec: dict[str, Any] = {"type": renderer}
     if renderer == "network":

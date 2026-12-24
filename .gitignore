@@ -55,3 +55,4 @@ logs/explore_*.ndjson
 logs/ui-smoke/
 # Exploration traces (legalrag/explore/trace.py)
 logs/explore_traces/
+logs/chat_step_times.jsonl

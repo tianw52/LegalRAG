@@ -30,7 +30,7 @@ from typing import Any, Literal
 
 from legalrag.core.config import settings
 from legalrag.core.models import RetrievedChunk, StructuredQuery
-from legalrag.explore import views
+from legalrag.explore import semantic, views
 from legalrag.explore.cases import (
     dedup_chunks,
     generator_passages,
@@ -42,6 +42,7 @@ from legalrag.explore.judge import judge_cases
 from legalrag.explore.profile import UserProfile, filter_province
 from legalrag.explore.schemas import Evidence, ExplorationPlan, View
 from legalrag.explore.trace import Trace, TraceStore
+from legalrag.ingestion.case_cards import court_level
 from legalrag.ingestion.embedder import build_embedder
 from legalrag.opensearch.client import OpenSearchClient
 from legalrag.prompts.loader import load_prompt
@@ -65,6 +66,11 @@ class ExplorationEngine:
         self._cases_cfg = policy["cases"]
         self._judge_cfg = policy["case_judge"]
         self._generator_cfg = policy["generator"]
+        self._case_vectors_path = policy["semantic"]["case_vectors"]
+        self._case_vectors: semantic.CaseVectors | None = None
+        self._map: dict[str, Any] | None = None
+        self._query_vectors: dict[str, list[float]] = {}
+        self._document_counts: dict[str, int] | None = None
 
         embedder = build_embedder(
             model_name=settings.explore.embedding_model,
@@ -79,6 +85,7 @@ class ExplorationEngine:
                 "run scripts/ingest_canlegal.py first (see EXPLORE_INDEX_NAME)."
             )
         self.os_client.ensure_index()  # index exists → only ensures the hybrid pipeline
+        self._embedder = embedder
         self._retriever = OpenSearchRetriever(
             self.os_client,
             embedder,
@@ -219,6 +226,8 @@ class ExplorationEngine:
                     case_name=m.case_name if m else None,
                     court=m.court if m else None,
                     court_abbrev=m.court_abbrev if m else None,
+                    court_level=(court_level(m.court_abbrev, m.citation or "", m.case_name or "")
+                                 if m and m.doc_type != "statute" else None),
                     jurisdiction=m.jurisdiction if m else None,
                     year=m.year if m else None,
                     doc_type=m.doc_type if m else None,
@@ -256,7 +265,7 @@ class ExplorationEngine:
         candidates, _ = self._search(sq, jurisdictions, trace)
         candidates = [rc for rc in candidates if rc.chunk.chunk_id not in exclude_chunk_ids]
         ranked = self._rerank(sq, candidates, trace)[:limit]
-        items = self._evidence(query, ranked)[1:]  # drop the "q" item
+        items = self._evidence(query, ranked)[1:]
         for offset, ev in enumerate(items):
             ev.evidence_id = f"e{first_index + offset}"
             ev.rank = first_index + offset
@@ -396,9 +405,19 @@ class ExplorationEngine:
 
         return asyncio.create_task(run())
 
+    def document_counts(self) -> dict[str, int] | None:
+        """Documents per jurisdiction code (read once); None without the case cards index."""
+        if self._document_counts is None:
+            try:
+                self._document_counts = self.os_client.count_by(self._cases_cfg["cards_index"], "jurisdiction")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Document counts unavailable: %s", exc)
+        return self._document_counts
+
     # ── Document reader ───────────────────────────────────────────────────────
 
-    def document(self, doc_id: str) -> dict[str, Any] | None:
+    def document(self, doc_id: str, query: str | None = None) -> dict[str, Any] | None:
+        """The full text of one document; with *query*, also how close each part is to it."""
         chunks = self.os_client.get_chunks_by_doc_id(doc_id, parents=False)
         if not chunks:
             return None
@@ -409,4 +428,73 @@ class ExplorationEngine:
         first = chunks[0]
         meta_keys = ("doc_id", "citation", "case_name", "court", "court_abbrev",
                      "jurisdiction", "year", "doc_type", "url")
-        return {**{k: first.get(k) for k in meta_keys}, "text": text}
+        out = {**{k: first.get(k) for k in meta_keys}, "text": text}
+        if query and query.strip():
+            out["relevance"] = semantic.chunk_relevance(
+                self.os_client.get_chunk_vectors([doc_id]), self.embed_query(query))
+        return out
+
+    def embed_query(self, text: str) -> list[float]:
+        """The question's vector, as retrieval embeds it (small cache: the reader asks per case)."""
+        text = text.strip()
+        if text not in self._query_vectors:
+            if len(self._query_vectors) > 256:
+                self._query_vectors.clear()
+            self._query_vectors[text] = self._embedder.embed([text])[0]
+        return self._query_vectors[text]
+
+    def case_vectors(self) -> semantic.CaseVectors | None:
+        if self._case_vectors is None:
+            self._case_vectors = semantic.CaseVectors.load(self._case_vectors_path)
+            if self._case_vectors is None:
+                logger.warning("No case vectors at %s (run scripts/build_case_vectors.py); "
+                               "similar cases and the collection map are off.", self._case_vectors_path)
+        return self._case_vectors
+
+    def similar_cases(self, doc_id: str, k: int = semantic.SIMILAR_CASES) -> list[dict[str, Any]] | None:
+        """The closest other documents in the whole collection, each with the closest passage pair."""
+        cv = self.case_vectors()
+        if cv is None:
+            return None
+        near = cv.similar(doc_id, k)
+        if not near:
+            return []
+        ids = [d for d, _ in near]
+        chunks = self.os_client.get_chunk_vectors([doc_id, *ids])
+        by_doc: dict[str, list[dict[str, Any]]] = {}
+        for c in chunks:
+            by_doc.setdefault(c["doc_id"], []).append(c)
+        cards = load_cards(self.os_client, self._cases_cfg["cards_index"], ids)
+        return [{"doc_id": d, "score": score, **cv.meta.get(d, {}), "card": cards.get(d),
+                 "pair": semantic.best_pair(by_doc.get(doc_id, []), by_doc.get(d, []))}
+                for d, score in near]
+
+    def corpus_map(self) -> dict[str, Any] | None:
+        """The collection map: every document as a point, and names for areas that share a statute."""
+        cv = self.case_vectors()
+        if cv is None:
+            return None
+        if self._map is None:
+            cards = load_cards(self.os_client, self._cases_cfg["cards_index"], cv.doc_ids)
+            points = []
+            for d, (x, y) in zip(cv.doc_ids, cv.xy.tolist()):
+                m, card = cv.meta.get(d, {}), cards.get(d) or {}
+                points.append({"doc_id": d, "x": round(x, 4), "y": round(y, 4),
+                               "case_name": m.get("case_name"), "citation": m.get("citation"),
+                               "court": m.get("court"), "jurisdiction": m.get("jurisdiction"),
+                               "year": m.get("year"), "doc_type": m.get("doc_type"), "url": m.get("url"),
+                               "court_level": card.get("court_level"),
+                               "outcome": (card.get("outcome") or {}).get("group")})
+            names = [[s["label"] for s in (cards.get(d) or {}).get("statutes") or []] for d in cv.doc_ids]
+            self._map = {"points": points, "landmarks": semantic.landmarks(cv.xy, names)}
+        return self._map
+
+    def locate(self, query: str) -> dict[str, Any] | None:
+        cv = self.case_vectors()
+        return cv.locate(self.embed_query(query)) if cv is not None else None
+
+    def passage_similarity(self, query: str, chunk_ids: list[str]) -> dict[str, float]:
+        """Cosine of the question against each chunk (the "Under the hood" comparison)."""
+        found = self.os_client.mget_by_chunk_ids(chunk_ids)
+        return semantic.passage_similarity(self.embed_query(query),
+                                           {k: v.get("embedding") for k, v in found.items()})

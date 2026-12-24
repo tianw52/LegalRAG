@@ -1,7 +1,8 @@
 // Sources: every retrieved case and statute (design: "Cases hub" canvas,
 // docs/case_views_implementation.md step 4).
 //
-//   left    facets (jurisdiction, court level, outcome, type); counts follow the other filters
+//   left    facets (jurisdiction, weight in court, court level, outcome, type,
+//           cases where someone had no lawyer); counts follow the other filters
 //   centre  relevance strip + case table (Relevance, Case, Court and level, Year, Length,
 //           Outcome, Where the matches are; sort by relevance or year from the header),
 //           weak cases faded
@@ -10,7 +11,7 @@
 // Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
 // tabs share them.  Relevance = best passage score; bands are the question's own
 // (lib/cases.js).  Old demos without cards or bands still render.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import CaseReader from "../components/CaseReader.jsx";
 import FacetList from "../components/FacetList.jsx";
 import FilterBar from "../components/FilterBar.jsx";
@@ -20,12 +21,14 @@ import MatchPositions from "../components/charts/MatchPositions.jsx";
 import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
 import { Pending, TabHead } from "../components/primitives.jsx";
 import {
-  COURT_LEVELS, FACET_TITLE, caseColor, facetCounts, filterCases, hasOutcomes, runBands, runCases,
+  COURT_LEVELS, FACET_TITLE, caseColor, courtOrPlace, facetCounts, filterCases, hasOutcomes, runBands, runCases,
 } from "../lib/cases.js";
+import { authorityOf } from "../lib/authority.js";
+import { oldLawOf } from "../lib/oldLaws.js";
 import { citationLinks, lengthPos, passagePositions, shortCount } from "../lib/profile.js";
 import { runPassages } from "../lib/stats.js";
 
-const FACETS = ["jurisdiction", "court_level", "outcome", "doc_type"];
+const FACETS = ["jurisdiction", "weight", "court_level", "outcome", "doc_type", "self_rep"];
 const LEVEL = Object.fromEntries(COURT_LEVELS.map((l) => [l.key, l.label]));
 // Sortable columns (descending); ties keep the server's order.
 const SORT = {
@@ -34,9 +37,10 @@ const SORT = {
 };
 
 export default function SourcesTab({
-  run, province, provinceLabel, focusId, setFocusId, filter, setFilter, colorBy, setColorBy,
+  run, province, provinceLabel, focusId, setFocusId, jump, filter, setFilter, colorBy, setColorBy,
 }) {
   const [order, setOrder] = useState("relevance");
+  const listRef = useRef(null);
   const cases = runCases(run);
   const passages = runPassages(run);
   const bands = runBands(run);
@@ -56,6 +60,11 @@ export default function SourcesTab({
   const colorFor = (c) => caseColor(c, colorBy, province);
   const links = citationLinks(cases); // over the whole question, not the filtered list
   const openCase = (c) => setFocusId(c.evidence_ids[0]);
+  const backToList = () => {
+    const row = listRef.current?.querySelector("li.open .case-row");
+    (row || listRef.current)?.scrollIntoView({ block: row ? "center" : "start" });
+    row?.focus({ preventScroll: true });
+  };
 
   return (
     <>
@@ -66,7 +75,7 @@ export default function SourcesTab({
           `${passages.length} passages`,
         ]} />
       </TabHead>
-      <FilterBar filter={filter} onFilter={setFilter} provinceLabel={provinceLabel}
+      <FilterBar filter={filter} onFilter={setFilter} listed={facets} provinceLabel={provinceLabel}
         colorBy={colorBy} onColorBy={outcomes ? setColorBy : null} />
       <div className="sources">
         <aside className="src-filters" aria-label="Filters">
@@ -77,7 +86,7 @@ export default function SourcesTab({
           <p className="small muted">Counts update with the other filters.</p>
         </aside>
 
-        <section className="src-docs">
+        <section className="src-docs" ref={listRef}>
           <div className="src-docs-head">
             <div className="row baseline">
               <h2 className="lbl grow">Relevance (best passage score)</h2>
@@ -106,7 +115,7 @@ export default function SourcesTab({
               <ul className="case-rows">
                 {shown.map((c) => (
                   <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
-                    color={colorFor(c)} setFocusId={setFocusId} bands={bands}
+                    color={colorFor(c)} weight={authorityOf(c, province)} setFocusId={setFocusId} bands={bands}
                     positions={passagePositions(c, passages)} />
                 ))}
               </ul>
@@ -115,8 +124,10 @@ export default function SourcesTab({
         </section>
 
         <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
+          question={run.query?.reformulated || run.question} runDocs={new Set(cases.map((c) => c.doc_id))}
           passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
-          links={links} colorFor={colorFor} onOpenCase={openCase} />
+          links={links} colorFor={colorFor} onOpenCase={openCase} jump={jump} onBack={backToList}
+          hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})} />
       </div>
     </>
   );
@@ -135,9 +146,10 @@ function SortHead({ id, label, order, setOrder }) {
 // One table row: relevance (number + bar), case (name + citation), court and level,
 // year, length (words + log-scale mini bar, P1), outcome chip, where the passages sit in
 // the text (P2).  The open row lists its passages.
-function CaseRow({ c, on, focusId, color, setFocusId, bands, positions }) {
+function CaseRow({ c, on, focusId, color, weight, setFocusId, bands, positions }) {
   const words = c.card?.word_count;
   const isCase = c.doc_type === "case";
+  const oldLaw = oldLawOf(c);
   const level = isCase && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
   return (
     <li className={`${on ? "open" : ""} ${c.band === "weak" ? "weak" : ""}`}>
@@ -155,10 +167,14 @@ function CaseRow({ c, on, focusId, color, setFocusId, bands, positions }) {
             <i className="dot big" style={{ background: color }} />
             <span className="clip" title={c.case_name || c.citation}>{c.case_name || c.citation}</span>
           </span>
-          <span className="mono small muted clip">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
+          <span className="case-sub">
+            <span className="mono small muted clip">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
+            <span className={`weight w-${weight.key}`} title={weight.note}>{weight.label}</span>
+            {oldLaw && <span className="weight w-old" title={`The ${oldLaw.now} replaced the ${oldLaw.name} in ${oldLaw.since}`}>Older law</span>}
+          </span>
         </span>
         <span className="case-court" role="cell">
-          <span className="mono clip">{c.court_abbrev || c.court || "n/a"}</span>
+          <span className="mono clip" title={courtOrPlace(c)}>{c.court_abbrev || c.court || "n/a"}</span>
           {level && <span className="small muted clip">{level}</span>}
         </span>
         <span className="mono" role="cell">{c.year || ""}</span>

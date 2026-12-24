@@ -409,6 +409,11 @@ class OpenSearchClient:
         )
         return {doc["_id"]: doc["_source"] for doc in resp["docs"] if doc.get("found")}
 
+    def count_by(self, index: str, field: str) -> dict[str, int]:
+        """``{value: documents}`` of a keyword *field* in any *index*."""
+        resp = self._client.search(index=index, body={"size": 0, "aggs": {"by": {"terms": {"field": field, "size": 100}}}})
+        return {b["key"]: b["doc_count"] for b in resp["aggregations"]["by"]["buckets"]}
+
     def index_exists(self) -> bool:
         return bool(self._client.indices.exists(index=self.index_name))
 
@@ -432,6 +437,70 @@ class OpenSearchClient:
         )
         return [h["_source"] for h in resp["hits"]["hits"]]
 
+    def get_chunk_vectors(self, doc_ids: list[str]) -> list[dict]:
+        """Child chunks of *doc_ids* with their stored vectors, ordered by document then char_start.
+
+        Each item: doc_id, chunk_id, char_start, char_end, text, embedding.
+        """
+        if not doc_ids:
+            return []
+        resp = self._client.search(
+            index=self.index_name,
+            body={
+                "query": {"bool": {"filter": [
+                    {"terms": {"doc_id": list(doc_ids)}},
+                    {"term": {"is_parent": False}},
+                ]}},
+                "_source": ["doc_id", "chunk_id", "char_start", "char_end", "text", "embedding"],
+                "sort": [{"doc_id": "asc"}, {"char_start": "asc"}],
+                "size": 10_000,
+            },
+        )
+        return [h["_source"] for h in resp["hits"]["hits"]]
+
+    def iter_vectors(self, fields: list[str], batch: int = 1000):
+        """Yield the _source (*fields* + embedding) of every child chunk (offline scripts only).
+
+        Pages with ``search_after`` on chunk_id, not a scroll: on OpenSearch 3.4 with the k-NN
+        derived source, a scroll that reads vectors left the shard unable to return vectors
+        afterwards (``already_closed_exception``) until the index was closed and reopened.
+        """
+        after = None
+        while True:
+            body = {"query": {"term": {"is_parent": False}}, "_source": [*fields, "embedding"],
+                    "size": batch, "sort": [{"chunk_id": "asc"}]}
+            if after is not None:
+                body["search_after"] = after
+            hits = self._client.search(index=self.index_name, body=body)["hits"]["hits"]
+            if not hits:
+                return
+            for h in hits:
+                yield h["_source"]
+            after = hits[-1]["sort"]
+
+    def document_fields(self, fields: list[str], limit: int = 5000) -> dict[str, dict[str, Any]]:
+        """``{doc_id: {field: value}}`` read from one passage of every document."""
+        body = {"query": {"match_all": {}}, "collapse": {"field": "doc_id"}, "_source": ["doc_id", *fields], "size": limit}
+        hits = self._client.search(index=self.index_name, body=body)["hits"]["hits"]
+        return {h["_source"]["doc_id"]: {f: h["_source"].get(f) for f in fields} for h in hits}
+
+    def update_document_fields(self, doc_id: str, values: dict[str, Any], batch: int = 500) -> int:
+        """Set metadata *values* on every passage of a document, keeping text and vectors; returns the count.
+
+        Reads the passages page by page and writes them back whole.  Not an update by query: that
+        scrolls, which breaks the shard on OpenSearch 3.4 (see :meth:`iter_vectors`).
+        """
+        body = {"query": {"term": {"doc_id": doc_id}}, "size": batch, "sort": [{"chunk_id": "asc"}]}
+        hits: list[dict] = []
+        while page := self._client.search(index=self.index_name, body=body)["hits"]["hits"]:
+            hits += page
+            body["search_after"] = page[-1]["sort"]
+        lost = [h["_id"] for h in hits if not h["_source"].get("is_parent") and not h["_source"].get("embedding")]
+        if lost:
+            raise RuntimeError(f"{doc_id}: {len(lost)} passages came back without a vector; nothing written")
+        ok, _ = helpers.bulk(self._client, ({"_index": self.index_name, "_id": h["_id"], "_source": {**h["_source"], **values}}
+                                            for h in hits), refresh=True)
+        return ok
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

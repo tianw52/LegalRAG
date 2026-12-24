@@ -1,5 +1,5 @@
 import { Pending, SourceLinks, TabHead } from "../components/primitives.jsx";
-import { factIsOff, runFacts } from "../lib/facts.js";
+import { factIsOff, offLabel, runFacts } from "../lib/facts.js";
 
 // Table-formatted What-if (ported from the Demo's comparison scorecard,
 // Demo/js/viz-renderers.js ComparisonRenderer): facts in rows, qualitative
@@ -51,7 +51,7 @@ export default function WhatIfTableTab({ run, openEvidence, setAnswer, onLook })
     <>
       <TabHead title={topic}>
         <span className="disp h-xl accent">{offCount}</span>
-        <span className="muted">of {facts.length} facts<br />changed</span>
+        <span className="muted">of {facts.length} facts<br />{offLabel(facts, run.answers)}</span>
       </TabHead>
       <section className="band">
         <h2 className="lbl band-label">Key question</h2>

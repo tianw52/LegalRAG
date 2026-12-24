@@ -22,7 +22,7 @@ how they differ and how they were decided.**
 | Sources (filters · document list · reader) | `web/src/tabs/SourcesTab.jsx` | `case_landscape` view (built-in) | Jurisdiction-group filter, case/statute toggle, full-text reader with passage highlights and a minimap (`HighlightedText.jsx`) |
 | Timeline | `web/src/tabs/TimelineTab.jsx` | `case_timeline` view (built-in) | One lane per jurisdiction group, dot per document, click → passages. Not linked to other tabs |
 | Fact Breakdown + What-if Table | `tabs/WhatIfTab.jsx`, `tabs/WhatIfTableTab.jsx` | `fact_toggle` (LLM) | 4–8 facts with stated/assumed/unknown; flips shared via `run.answers` |
-| Relations | `tabs/RelationsTab.jsx` + `vendor/viz-renderers.js` | planner → 0–3 ad-hoc LLM views | Concept map, comparison, legal test, rule hierarchy, process flow, scenario timeline. **Known bugs (to fix, §5 rank 9).** In the 22 demos the planner chose `legal_test` 18× and `concept_map` 0× |
+| Relations | `tabs/RelationsTab.jsx` + `components/DemoViz.jsx` | planner → 0–3 ad-hoc LLM views | Concept map, comparison, legal test, rule hierarchy, process flow, scenario timeline. Drawing bugs fixed 2026-12-23. In the 22 demos the planner chose `legal_test` 18× and `concept_map` 0× |
 | Overview | `tabs/OverviewTab.jsx` | all of the above | Preview cards per tab |
 
 Facts about the data that shape the plan (measured 2026-11-23 on `canlegal-qwen3`):

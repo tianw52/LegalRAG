@@ -14,14 +14,16 @@ Prompts: ``chat_agent`` and ``chat_router`` in legalrag/prompts/explore_views.ya
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, RunContext, Tool
+from pydantic_ai import Agent, ModelRetry, RunContext, Tool
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
+    FunctionToolResultEvent,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -29,22 +31,27 @@ from pydantic_ai.messages import (
     PartStartEvent,
     TextPart,
     TextPartDelta,
+    ToolCallPart,
     UserPromptPart,
 )
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
-from legalrag.explore import chat_tools, stats, views
-from legalrag.explore.chat_tools import CITE_RE, ChatDeps
+from legalrag.explore import answer_text, chart_design, charts, chat_tools, stats, views
+from legalrag.explore.chat_tools import ChatDeps
 from legalrag.prompts.loader import load_prompt
 from legalrag.utils import llm_agent
 
 GraphKind = Literal[chat_tools.GRAPH_KINDS]
 StatsField = Literal[tuple(stats.METADATA_FIELDS | stats.CARD_FIELDS)]
+ChartType = Literal[charts.CHART_TYPES]
+CaseField = Literal[tuple(chart_design.FIELDS)]
+NumberField = Literal[tuple(f for f, (_, kind) in chart_design.FIELDS.items() if kind == "number")]
+Mark = Literal[chart_design.MARKS]
+Stat = Literal[chart_design.STATS]
 logger = logging.getLogger(__name__)
 
-
-# ── Tools (thin wrappers: the docstrings are what the model reads) ───────────
 
 
 async def search_more(ctx: RunContext[ChatDeps], query: str, province: str | None = None) -> str:
@@ -89,23 +96,63 @@ async def make_graph(
     return await chat_tools.make_graph(ctx.deps, kind, title, focus, evidence_ids)
 
 
-async def case_stats(
-    ctx: RunContext[ChatDeps], field: StatsField, title: str, evidence_ids: list[str] | None = None,
-    split_by: StatsField | None = None,
+async def make_chart(
+    ctx: RunContext[ChatDeps], field: StatsField, chart: ChartType | None = None,
+    split_by: StatsField | None = None, evidence_ids: list[str] | None = None, title: str | None = None,
 ) -> str:
-    """Count the distinct cases in the sources by one field and show a bar chart, for questions like
+    """Count the distinct cases in the sources by one field and draw a chart, for questions like
     "how many", "which courts", "what years", "how did cases end". Numbers are computed exactly by code.
-    With split_by, each bar is split by a second field ("outcomes by court level", "years by outcome").
+    With split_by, each category is split by a second field ("outcomes by court level").
+
+    Omit chart: the app picks a form the counts can carry (with few cases a timeline or a table of
+    counts, with very few no chart and you answer in words). Ask for a type only when the user names one:
+    bar, stacked_bar / grouped_bar / heatmap (need split_by), share (one field split into parts of a
+    whole; "pie" or "donut"), line (one count over years), timeline (cases over years, one dot each).
+    The app titles the chart from the fields.
 
     Args:
         field: court, court_abbrev, jurisdiction, year, doc_type; court_level, outcome and succeeded
             (who the result favours) only when the system prompt lists them as available.
-        title: Short chart title.
+        chart: One of the chart types above, or omit.
+        split_by: Optional second field (same choices) to split each category by.
         evidence_ids: Limit the count to these sources; omit for all sources.
-        split_by: Optional second field (same choices) to split each bar by; only when the user asks for
-            two things at once.
+        title: Not needed (the app titles the chart); accepted so an old-style call still works.
     """
-    return await chat_tools.case_stats(ctx.deps, field, title, evidence_ids, split_by)
+    del title
+    return await chat_tools.make_chart(ctx.deps, field, chart, split_by, evidence_ids)
+
+
+async def design_chart(
+    ctx: RunContext[ChatDeps], x: CaseField, y: CaseField | None = None, color: CaseField | None = None,
+    size: NumberField | None = None, mark: Mark | None = None, stat: Stat | None = None,
+    evidence_ids: list[str] | None = None,
+) -> str:
+    """Design your own chart from facts about each case, when make_chart (counts by court, year, outcome …)
+    cannot show what the user asks: decision length, decisions cited, statutes named, party types,
+    relevance, decades, medians, or how two of these relate. You choose the fields and the form;
+    code computes every value.
+
+    How to compose it:
+    - one mark per case: x and y, one of them a number ("length over time": x=year, y=word_count);
+    - a summary per group: x a category, y a number, stat ("typical length by court": x=court_level,
+      y=word_count, stat=median);
+    - a count or a distribution: x only ("which statutes come up": x=statute; "how long are they": x=word_count);
+    - a table of counts: x and y both categories ("who sued whom": x=second_party, y=first_party);
+    - a number for each case: x=case, y a number.
+    Add color (a category) or size (a number) only when the user asks about that too.
+
+    Number fields: year, word_count, cited_count, relevance. The other fields are categories.
+
+    Args:
+        x: The first field.
+        y: The second field; omit to count cases.
+        color: Optional category shown as colour.
+        size: Optional number shown as dot size.
+        mark: bar, point, line, heatmap or tick; omit to let the app choose.
+        stat: median, mean, min or max of y per x.
+        evidence_ids: Limit the chart to these sources; omit for all sources.
+    """
+    return await chat_tools.design_chart(ctx.deps, x, y, color, size, mark, stat, evidence_ids)
 
 
 async def open_case(ctx: RunContext[ChatDeps], evidence_id: str) -> str:
@@ -117,14 +164,20 @@ async def open_case(ctx: RunContext[ChatDeps], evidence_id: str) -> str:
     return await chat_tools.open_case(ctx.deps, evidence_id)
 
 
-TOOLS = [search_more, ask_fact, make_graph, case_stats, open_case]
+TOOLS = [search_more, ask_fact, make_graph, make_chart, design_chart, open_case]
 
 
-# ── Router mode output ────────────────────────────────────────────────────────
+async def _while_actions_left(ctx: RunContext[ChatDeps], tool: ToolDefinition) -> ToolDefinition | None:
+    """Stop offering tools once the message's actions are used up, or after as many turns: a refused call is
+    not an action.  Being told "answer now" was not enough for some models (Nemotron 3.5): they kept calling
+    until the request limit ended in an error."""
+    most = ctx.deps.policy["max_tool_calls"]
+    return tool if ctx.deps.actions < most and ctx.run_step <= most else None
+
 
 
 class RouterDecision(BaseModel):
-    action: Literal["answer", "search_more", "ask_fact", "make_graph", "case_stats", "open_case"] = Field(
+    action: Literal["answer", "search_more", "ask_fact", "make_graph", "make_chart", "open_case"] = Field(
         description="The one action to take before answering."
     )
     query: str | None = Field(None, description="search_more: the search query.")
@@ -134,25 +187,38 @@ class RouterDecision(BaseModel):
     why: str | None = Field(None, description="ask_fact: why this fact changes the answer.")
     options: list[str] | None = Field(None, description="ask_fact: 2-4 answer choices, if any.")
     kind: GraphKind | None = Field(None, description="make_graph: the diagram kind.")
-    title: str | None = Field(None, description="make_graph / case_stats: short title.")
+    title: str | None = Field(None, description="make_graph: short title.")
     focus: str | None = Field(None, description="make_graph: what the diagram must contain.")
-    field: StatsField | None = Field(None, description="case_stats: the field to count by.")
-    split_by: StatsField | None = Field(None, description="case_stats: optional second field to split each bar by.")
+    field: StatsField | None = Field(None, description="make_chart: the field to count by.")
+    split_by: StatsField | None = Field(None, description="make_chart: optional second field to split by.")
+    chart: ChartType | None = Field(None, description="make_chart: chart type; omit to let the app choose.")
     evidence_ids: list[str] | None = Field(
-        None, description="make_graph / case_stats: source ids to use; open_case: the one source to read.")
+        None, description="make_graph / make_chart: source ids to use; open_case: the one source to read.")
 
 
-class VerifyResult(BaseModel):
-    unsupported: list[int] = Field(default_factory=list, description="Numbers of the unsupported sentences.")
+class SentenceCheck(BaseModel):
+    """One cited sentence against its passages.  The fields are written in this order: the quote and what is
+    missing come before the verdict, so the verdict rests on them."""
+
+    quote: str = Field(description="Exact words of the passages that support the main claim, at most 30; empty when none do.")
+    missing: str = Field(description="The most important thing the sentence says that the passages do not; empty when nothing.")
+    verdict: Literal["KEEP", "FIX", "DROP"]
+    fixed: str = Field(description="For FIX: the sentence corrected to what the passages say. Empty otherwise.")
 
 
-# ── Model plumbing ────────────────────────────────────────────────────────────
+class UncitedLaw(BaseModel):
+    unsupported: list[int] = Field(default_factory=list, description="Numbers of the sentences that state law.")
+
+
+class Checked(NamedTuple):
+    text: str
+    removed: list[str]
+    corrected: list[dict[str, str]]
+
 
 
 def _model_and_settings() -> tuple[OpenAIChatModel, dict[str, Any]]:
     chat_cfg = load_prompt("explore_policy")["chat"]
-    # chat waits less than the exploration: a stuck LLM server becomes an error the user can retry.
-    # Streaming: the timeout is per read, so long answers are fine as long as tokens keep coming.
     return llm_agent.make_model(timeout=chat_cfg.get("llm_timeout_s"), max_tokens=chat_cfg.get("max_output_tokens"))
 
 
@@ -166,7 +232,6 @@ def history_messages(history: list[tuple[str, str]]) -> list[ModelMessage]:
     return msgs
 
 
-# the chat_agent prompt ends with this section; router mode replaces it after a search
 EVIDENCE_MARKER = "\nEvidence:\n"
 
 
@@ -180,19 +245,28 @@ def system_prompt(deps: ChatDeps, prompt_ctx: dict[str, str], context: str, fact
         summary=summary or "none",
         stats_fields=fields,
         max_searches=deps.policy["max_searches"],
-        evidence=chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"]),
+        evidence=chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"], deps.province),
     )
 
 
+MODEL_STEPS = ("think", "think_more", "write")
+
+
 def stream_handler(deps: ChatDeps):
-    """Send answer text to the browser as the model writes it ({"event": "delta"}).
+    """Send answer text to the browser as the model writes it ({"event": "delta"}), and time the model's steps.
 
     Text written before a tool call is a draft (e.g. "Let me search…"): when the
     call starts, {"event": "delta_reset"} tells the browser to clear it.  The
     "done" event carries the final, citation-checked answer, which replaces the
     streamed text.
+
+    Steps: "think" (or "think_more" after an action) runs until the model's first
+    text or tool call; "write" runs from the first answer text to the end of the
+    run (closed by the caller).  A draft cut short by a tool call is not used for
+    estimates.
     """
     state = {"sent": False}
+    clock = deps.clock
 
     async def handle(ctx: RunContext[ChatDeps], events: Any) -> None:
         async for event in events:
@@ -201,10 +275,20 @@ def stream_handler(deps: ChatDeps):
                 text = event.part.content
             elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
                 text = event.delta.content_delta
-            elif isinstance(event, FunctionToolCallEvent) and state["sent"]:
-                deps.emit({"event": "delta_reset"})
-                state["sent"] = False
+            elif isinstance(event, PartStartEvent) and isinstance(event.part, ToolCallPart):
+                clock.end_kind("think", "think_more")
+            elif isinstance(event, FunctionToolCallEvent):
+                clock.end_kind("think", "think_more")
+                clock.end_kind("write", ok=False)
+                if state["sent"]:
+                    deps.emit({"event": "delta_reset"})
+                    state["sent"] = False
+            elif isinstance(event, FunctionToolResultEvent) and not clock.is_open(*MODEL_STEPS):
+                clock.start("think_more")
             if text:
+                if not clock.is_open("write"):
+                    clock.end_kind("think", "think_more")
+                    clock.start("write")
                 deps.emit({"event": "delta", "text": text})
                 state["sent"] = True
 
@@ -222,11 +306,44 @@ async def _run_agent(agent: Agent, prompt: str, deps: ChatDeps, label: str, **kw
 def system_prompt_refresh(system: str, deps: ChatDeps) -> str:
     """Replace the evidence block (last section of the prompt) with the current passages."""
     head = system.split(EVIDENCE_MARKER)[0] if EVIDENCE_MARKER in system else system
-    passages = chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"])
+    passages = chat_tools.passages_text(deps.prompt_passages, deps.policy["prompt_passage_chars"], deps.province)
     return head + EVIDENCE_MARKER + passages
 
 
-# ── Entry points ──────────────────────────────────────────────────────────────
+_TOOL_NAMES = "|".join(fn.__name__ for fn in TOOLS)
+_TOOL_TEXT = re.compile(rf"\W*(?:<tool_call>|(?:{_TOOL_NAMES})\s*(?:[({{\[]|\w+=|$)"
+                        r"|\{\s*\"(?:name|field|query|evidence_ids)\"\s*:)")
+_TOOL_CALL = re.compile(rf"\b(?:{_TOOL_NAMES})\s*\([^()\n]*\)")
+_TOOL_SENTENCE = re.compile(rf"[^.!?\n]*\b(?:{_TOOL_NAMES})\b[^.!?\n]*[.!?]?[ \t]*")
+
+
+_CLAIMS_VIEW = re.compile(
+    r"\b(?:the|this|here is (?:a|the)|here's (?:a|the))\s+(?:[\w-]+\s+){0,2}(?:chart|graph|diagram|tree|table|timeline)"
+    r"\s+(?:(?:above|below)\s+)?(?:shows?|lays|walks|compares?|breaks|lists|displays)\b", re.I)
+
+
+def _real_answer(ctx: RunContext[ChatDeps], text: str) -> str:
+    """Output validator: ask again when the answer is a tool call written as text, names a tool, or describes a
+    chart nobody made.  On the last attempt the parts that name a tool are cut."""
+    if _TOOL_TEXT.match(text):
+        problem = "You wrote a tool call as text. Call the tool itself, or answer in plain sentences."
+    elif _TOOL_SENTENCE.search(text):
+        problem = "Your answer names one of your tools. The user does not know them: call the tool, or answer without naming it."
+    elif _CLAIMS_VIEW.search(text) and not ctx.deps.new_views:
+        problem = ("Your answer describes a chart, table or diagram, but you did not make one for this message. "
+                   "If the user asked for one, call the tool now. If you mean an earlier one or none is "
+                   "needed, write the answer again.")
+    else:
+        return text
+    if not ctx.last_attempt:
+        ctx.deps.emit({"event": "delta_reset"})
+        raise ModelRetry(problem)
+    cut = _TOOL_CALL.sub("", text).strip()
+    cut = "" if _TOOL_TEXT.match(cut) else _TOOL_SENTENCE.sub("", cut).strip()
+    if cut != text:
+        ctx.deps.emit({"event": "delta_reset"})
+    return cut
+
 
 
 async def run_tools(deps: ChatDeps, system: str, message: str, history: list[ModelMessage]) -> str:
@@ -236,13 +353,21 @@ async def run_tools(deps: ChatDeps, system: str, message: str, history: list[Mod
         deps_type=ChatDeps,
         output_type=str,
         instructions=system,
-        tools=[Tool(fn, takes_ctx=True) for fn in TOOLS],
+        tools=[Tool(fn, takes_ctx=True, prepare=_while_actions_left) for fn in TOOLS],
         model_settings=model_settings,
     )
+    agent.output_validator(_real_answer)
     limits = UsageLimits(request_limit=deps.policy["max_tool_calls"] + 3)
-    return await _run_agent(
-        agent, message, deps, "chat_agent", message_history=history, usage_limits=limits, **_stream_kw(deps)
-    )
+    deps.clock.start("think")
+    ok = False
+    try:
+        out = await _run_agent(
+            agent, message, deps, "chat_agent", message_history=history, usage_limits=limits, **_stream_kw(deps)
+        )
+        ok = True
+        return out
+    finally:
+        deps.clock.end_kind(*MODEL_STEPS, ok=ok)
 
 
 async def run_router(deps: ChatDeps, system: str, message: str, history: list[ModelMessage]) -> str:
@@ -250,7 +375,13 @@ async def run_router(deps: ChatDeps, system: str, message: str, history: list[Mo
     router_system = system + "\n\n" + load_prompt("explore_views")["chat_router"]["system"]
     router = Agent(model, deps_type=ChatDeps, output_type=llm_agent.structured(RouterDecision),
                    instructions=router_system, model_settings=model_settings)
-    decision: RouterDecision = await _run_agent(router, message, deps, "chat_router", message_history=history)
+    step = deps.clock.start("think")
+    try:
+        decision: RouterDecision = await _run_agent(router, message, deps, "chat_router", message_history=history)
+    except BaseException:
+        deps.clock.end(step, ok=False)
+        raise
+    deps.clock.end(step)
     deps.log.append({"tool": "router", "args": decision.model_dump(exclude_none=True), "ok": True, "result": decision.action})
 
     result = ""
@@ -260,25 +391,30 @@ async def run_router(deps: ChatDeps, system: str, message: str, history: list[Mo
         result = await chat_tools.ask_fact(deps, decision.question, decision.why or "", decision.options)
         if deps.asked is not None:
             return decision.why or "I need one more fact to answer this."
-        # refused (the user just answered a question): fall through and answer
     elif decision.action == "make_graph" and decision.kind:
         result = await chat_tools.make_graph(
             deps, decision.kind, decision.title or "Diagram", decision.focus or message, decision.evidence_ids
         )
-    elif decision.action == "case_stats" and decision.field:
-        result = await chat_tools.case_stats(deps, decision.field, decision.title or "", decision.evidence_ids,
-                                             decision.split_by)
+    elif decision.action == "make_chart" and decision.field:
+        result = await chat_tools.make_chart(deps, decision.field, decision.chart, decision.split_by,
+                                             decision.evidence_ids)
     elif decision.action == "open_case" and decision.evidence_ids:
         result = await chat_tools.open_case(deps, decision.evidence_ids[0])
 
-    # The answer sees the updated sources (search may have added some) and the action's result.
     final_system = system_prompt_refresh(system, deps)
     if result:
         final_system += f"\n\nResult of the action taken for this message:\n{result}"
     final_system += ("\n\nThe action step is over: you have no tools now. Write only the answer text for the "
                      "user. Never write a tool call, function call or JSON.")
     writer = Agent(model, deps_type=ChatDeps, output_type=str, instructions=final_system, model_settings=model_settings)
-    return await _run_agent(writer, message, deps, "chat_answer", message_history=history, **_stream_kw(deps))
+    deps.clock.start("think_more" if result else "think")
+    ok = False
+    try:
+        out = await _run_agent(writer, message, deps, "chat_answer", message_history=history, **_stream_kw(deps))
+        ok = True
+        return out
+    finally:
+        deps.clock.end_kind(*MODEL_STEPS, ok=ok)
 
 
 async def summarize(old_summary: str, turns: list[tuple[str, str]]) -> str:
@@ -291,90 +427,64 @@ async def summarize(old_summary: str, turns: list[tuple[str, str]]) -> str:
     return out.output.strip()
 
 
-# ── Answer check ──────────────────────────────────────────────────────────────
-
-MIN_CITED_WORDS = 4  # shorter cited fragments ("See [e2].") are not checked
-MIN_ANSWER_WORDS = 12  # below this after removals, the answer says the sources do not support it
+MIN_ANSWER_WORDS = 12
 NO_SUPPORT = ("The sources here do not clearly support an answer to this. Ask me to search for it, "
               "or try a narrower question.")
 
-_SENT_SPLIT = re.compile(r"(?<!\bv\.)(?<!\bvs\.)(?<!\bNo\.)(?<!\bs\.)(?<=[.!?])\s+(?=[A-Z\"“*\[(])")
-# uncited sentences never sent to the check: lead-ins ("…:"), talk about the sources, and advice to get help
-_NOT_LAW = re.compile(r":\s*\**\s*$|\b(?:sources?|documents?|passages?|search(?:es)?|lawyer|legal aid|paralegal|"
-                      r"court registry|registry|clinic|missing (?:detail|fact)|key (?:detail|fact|question))\b", re.I)
+
+async def _check(name: str, output: type[BaseModel], passages: list[Any], deps: ChatDeps, **words: str) -> Any:
+    """One call of the answer check: prompt *name* about *passages*."""
+    cfg = load_prompt("explore_views")[name]
+    model, model_settings = _model_and_settings()
+    agent = Agent(model, output_type=llm_agent.structured(output), instructions=cfg["system"], model_settings=model_settings)
+    shown = chat_tools.passages_text(passages, deps.policy["prompt_passage_chars"], deps.province)
+    prompt = cfg["user"].format(passages=shown, said=deps.said or "(nothing)", **words)
+    return await views.run_agent(agent, prompt, deps.trace, name)
 
 
-def _word_count(text: str) -> int:
-    return len(re.findall(r"[A-Za-zÀ-ÿ]+", CITE_RE.sub("", text)))
+async def _unsupported_law(sentences: list[str], passages: list[Any], deps: ChatDeps) -> set[int]:
+    """Indexes of the *sentences* (none cites a source) that state law the passages do not."""
+    if not sentences:
+        return set()
+    numbered = "\n".join(f"{k}. {t}" for k, t in enumerate(sentences, 1))
+    out: UncitedLaw = await _check("chat_check_uncited", UncitedLaw, passages, deps, sentences=numbered)
+    return {n - 1 for n in out.unsupported if 1 <= n <= len(sentences)}
 
 
-def cited_units(text: str, uncited_words: int = 0) -> list[tuple[int, int, list[str]]]:
-    """(start, end, ids) of each sentence that cites sources; sentences never cross a line break.
+async def verify(text: str, deps: ChatDeps) -> Checked:
+    """Check the answer against the passages it cites, and correct or remove what they do not support.
 
-    With ``uncited_words`` > 0, sentences without a citation that have at least that many words are
-    included too (ids = []), so the check can catch law stated from general knowledge.
+    Every cited sentence gets its own call, all at the same time: reading one sentence against its own
+    passages finds more than reading the whole answer at once.  A sentence that is partly right is rewritten
+    to say only what the passages say.  Sentences that state law without a source are found in one more call
+    and removed.  A check that fails leaves its sentence as it is.
     """
-    units: list[tuple[int, int, list[str]]] = []
-    pos = 0
-    for line in text.split("\n"):
-        start = 0
-        for piece in _SENT_SPLIT.split(line):
-            idx = line.find(piece, start)
-            ids = [i.strip() for m in CITE_RE.finditer(piece) for i in m.group(1).split(",")]
-            words = _word_count(piece)
-            if (ids and words >= MIN_CITED_WORDS) or (not ids and uncited_words and words >= uncited_words
-                                         and not _NOT_LAW.search(piece)):
-                units.append((pos + idx, pos + idx + len(piece), ids))
-            start = idx + len(piece)
-        pos += len(line) + 1
-    return units
-
-
-async def verify(text: str, deps: ChatDeps) -> tuple[str, list[str]]:
-    """Remove cited sentences their passages do not support (one LLM call). Returns (text, removed).
-
-    Keeps the text unchanged if the check fails or would remove everything that cites a source.
-    """
-    units = cited_units(text, uncited_words=deps.policy.get("verify_uncited_words", 8))
-    if not any(u for _, _, u in units):
-        return text, []
+    units = answer_text.units(text, uncited_words=deps.policy.get("verify_uncited_words", 8))
     by_id = {p.evidence_id: p for p in deps.passages}
-    ids = sorted({i for _, _, u in units for i in u if i in by_id}, key=lambda i: int(i[1:]))
-    if not ids:
-        return text, []
-    cfg = load_prompt("explore_views")["chat_verify"]
-    passages = chat_tools.passages_text([by_id[i] for i in ids], deps.policy["prompt_passage_chars"])
-    numbered = "\n".join(f"{k}. {text[a:b].strip()}" + ("" if u else "   (no citation)")
-                         for k, (a, b, u) in enumerate(units, 1))
-    try:
-        model, model_settings = _model_and_settings()
-        agent = Agent(model, output_type=llm_agent.structured(VerifyResult), instructions=cfg["system"],
-                      model_settings=model_settings)
-        user = cfg["user"].format(passages=passages, sentences=numbered)
-        out: VerifyResult = await views.run_agent(agent, user, deps.trace, "chat_verify")
-    except Exception as exc:  # noqa: BLE001 — an unchecked answer is better than no answer
-        logger.warning("chat answer check failed: %r", exc)
-        return text, []
-    bad = sorted({n for n in out.unsupported if 1 <= n <= len(units)})
-    cited_n = [k for k, (_, _, u) in enumerate(units, 1) if u]
-    if len(cited_n) >= 2 and all(n in bad for n in cited_n):
-        # every cited sentence flagged: more likely a failed check than a wholly wrong answer; an answer
-        # with no cited sentence left is worse than one with a doubtful one
-        logger.warning("chat answer check flagged all %d cited sentences; answer kept", len(cited_n))
-        bad = [n for n in bad if n not in cited_n]
-    if not bad:
-        return text, []
-    removed = [text[units[n - 1][0]:units[n - 1][1]].strip() for n in bad]
-    for n in reversed(bad):
-        a, b = units[n - 1][0], units[n - 1][1]
-        text = text[:a] + text[b:]
-    # tidy: double spaces, empty list items, blank runs
-    text = re.sub(r"[ \t]{2,}", " ", text)
-    text = re.sub(r"^\s*(?:[*\-•]|\d+[.)])\s*$", "", text, flags=re.M)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    # a removal inside bold text can leave a lone "**": drop the markers on that line
-    text = "\n".join(ln.replace("**", "") if ln.count("**") % 2 else ln for ln in text.split("\n"))
-    if _word_count(text) < MIN_ANSWER_WORDS:
-        text = (text + "\n\n" if text else "") + NO_SUPPORT
-    return text, removed
+    cited = {u: known for u in units if (known := [i for i in u.ids if i in by_id])}
+    uncited = [u for u in units if not u.ids]
+    used = {i for known in cited.values() for i in known}
+    read = [p for p in deps.passages if p.evidence_id in used] or deps.shown
+    law, *checks = await asyncio.gather(
+        _unsupported_law([f"{u.label}: {words}" if u.label else words for u in uncited
+                          for words in [answer_text.plain(text, u)]], read, deps),
+        *(_check("chat_check", SentenceCheck, [by_id[i] for i in known], deps, sentence=answer_text.plain(text, u),
+                 heading=u.label or "none")
+          for u, known in cited.items()), return_exceptions=True)
+    for failed in (c for c in (law, *checks) if isinstance(c, BaseException)):
+        logger.warning("chat answer check failed: %r", failed)
+
+    changes: dict[answer_text.Unit, str] = {uncited[n]: "" for n in law} if isinstance(law, set) else {}
+    for (u, known), c in zip(cited.items(), checks):
+        if isinstance(c, SentenceCheck) and c.verdict != "KEEP":
+            changes[u] = (answer_text.corrected(text, u, c.fixed, known) if c.verdict == "FIX" else None) or ""
+    changes = {u: new for u, new in changes.items() if new != text[u.start:u.end]}
+    if not changes:
+        return Checked(text, [], [])
+    out = answer_text.apply(text, {**answer_text.lost_citations(text, cited, changes), **changes})
+    if answer_text.word_count(out) < MIN_ANSWER_WORDS and all(changes.get(u) == "" for u in cited):
+        out = (out + "\n\n" if out else "") + NO_SUPPORT
+    ordered = sorted(changes)
+    return Checked(out, [text[u.start:u.end].strip() for u in ordered if not changes[u]],
+                   [{"before": text[u.start:u.end].strip(), "after": changes[u]} for u in ordered if changes[u]])
 

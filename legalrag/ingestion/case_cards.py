@@ -712,7 +712,7 @@ def build_card(doc: RawDocument, original_source: str, dataset_source: str | Non
         "doc_type": m.doc_type,
         "court_code": original_source,
         "court": m.court,
-        "court_level": court_level(original_source, m.citation or "", m.case_name or ""),
+        "court_level": court_level(m.court_abbrev or original_source, m.citation or "", m.case_name or ""),
         "jurisdiction": m.jurisdiction,
         "year": m.year,
         "url": m.url,

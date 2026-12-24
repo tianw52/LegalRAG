@@ -58,7 +58,6 @@ async def lifespan(_: FastAPI):
     _state.clear()
 
 
-# streamed answers must reach the browser at once (proxies such as nginx buffer otherwise)
 _NO_BUFFER = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
@@ -102,7 +101,8 @@ def health() -> dict:
 
 @app.get("/api/options")
 def options() -> dict:
-    return profile_options()
+    """Onboarding choices, and how many documents the collection has per jurisdiction."""
+    return {**profile_options(), "documents": _engine().document_counts()}
 
 
 @app.post("/api/login")
@@ -188,16 +188,50 @@ def trace(trace_id: str) -> dict:
 
 
 @app.get("/api/document/{doc_id}")
-def document(doc_id: str) -> dict:
-    doc = _engine().document(doc_id)
+def document(doc_id: str, q: str | None = None) -> dict:
+    """The full text; with ``q`` (the question), also how close each part is to it."""
+    doc = _engine().document(doc_id, q)
     if doc is None:
         raise HTTPException(404, "document not found")
     return doc
 
 
-# Optional: serve the built web UI (web/dist) from the same port, e.g. on a
-# cluster node or a single-port deploy.  Set EXPLORE_WEB_DIST=web/dist.
-# Mounted last so every /api route above wins.
+@app.get("/api/document/{doc_id}/similar")
+def similar_cases(doc_id: str) -> dict:
+    """The closest other documents in the whole collection (needs data/app/case_vectors.npz)."""
+    found = _engine().similar_cases(doc_id)
+    if found is None:
+        raise HTTPException(503, "case vectors not built (scripts/build_case_vectors.py)")
+    return {"doc_id": doc_id, "similar": found}
+
+
+@app.get("/api/corpus_map")
+def corpus_map() -> dict:
+    found = _engine().corpus_map()
+    if found is None:
+        raise HTTPException(503, "case vectors not built (scripts/build_case_vectors.py)")
+    return found
+
+
+@app.get("/api/corpus_map/locate")
+def corpus_map_locate(q: str) -> dict:
+    found = _engine().locate(q)
+    if found is None:
+        raise HTTPException(503, "case vectors not built (scripts/build_case_vectors.py)")
+    return found
+
+
+class SimilarityRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    chunk_ids: list[str] = Field(max_length=200)
+
+
+@app.post("/api/passage_similarity")
+def passage_similarity(req: SimilarityRequest) -> dict:
+    """Cosine of the question against each chunk, for the "Under the hood" comparison."""
+    return {"scores": _engine().passage_similarity(req.query, req.chunk_ids)}
+
+
 _web_dist = os.environ.get("EXPLORE_WEB_DIST")
 if _web_dist and Path(_web_dist).is_dir():
     from fastapi.staticfiles import StaticFiles

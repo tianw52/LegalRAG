@@ -1,6 +1,7 @@
 import { Dot, Pending, SourceLinks, Switch, TabHead } from "../components/primitives.jsx";
-import { FACT_STATUS, factIsOff, runFacts } from "../lib/facts.js";
+import { FACT_STATUS, factIsOff, offLabel, runFacts } from "../lib/facts.js";
 import Meta from "../components/Meta.jsx";
+import Terms from "../components/Terms.jsx";
 
 // Facts that matter (fact_toggle view).  Flip a fact off to see what the
 // sources say would change.  Facts the user never mentioned start flipped.
@@ -31,12 +32,12 @@ export default function WhatIfTab({ run, openEvidence, setAnswer, onLook }) {
     <>
       <TabHead title={topic}>
         <span className="disp h-xl accent">{offCount}</span>
-        <span className="muted">of {facts.length} facts<br />changed</span>
+        <span className="muted">of {facts.length} facts<br />{offLabel(facts, run.answers)}</span>
       </TabHead>
       <section className="band">
         <h2 className="lbl band-label">Key question</h2>
         <div className="band-body row wrap baseline spread">
-          <p className="key-question">{view.spec.key_question}</p>
+          <p className="key-question"><Terms text={view.spec.key_question} /></p>
           <div className="legend">
             {Object.values(FACT_STATUS).map((s) => (
               <span key={s.label}><Dot color={s.color} />{s.label}</span>
@@ -68,10 +69,10 @@ export default function WhatIfTab({ run, openEvidence, setAnswer, onLook }) {
                 {isOff ? (
                   <div className="fact-detail">
                     <span className="disp accent">If not →</span>
-                    <span>{f.if_changed}</span>
+                    <span><Terms text={f.if_changed} /></span>
                   </div>
                 ) : (
-                  <div className="fact-detail muted small">{f.why_it_matters}</div>
+                  <div className="fact-detail muted small"><span><Terms text={f.why_it_matters} /></span></div>
                 )}
               </li>
             );

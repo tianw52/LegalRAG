@@ -56,8 +56,10 @@ export function runProgress(run, now = Date.now()) {
       timeline: settled("sources"),
       whatif: settled("facts"),
       whatiftable: settled("facts"),
+      place: settled("sources"),
+      map: settled("sources"),
       relations: settled("summary"), // the tab lists the planned maps and builds them in place
-      chat: chatViews(run).length > 0, // graphs made in the chat
+      chat: chatViews(run).length > 0,
     },
   };
 }

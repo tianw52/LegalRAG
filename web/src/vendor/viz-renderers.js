@@ -466,7 +466,6 @@
 
     const root = document.createElement("div");
     root.className = "vr-comparison";
-    /* one grid column per criterion (the CSS default assumes 2) */
     const gridCols = "minmax(110px, 1fr) repeat(" + cols.length + ", minmax(0, 200px))";
 
     /* ── header ── */

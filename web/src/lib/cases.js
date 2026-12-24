@@ -12,7 +12,8 @@
 // statute (a statute key, "Human Rights Code|ON"), parties ("government|individual",
 // first-named v. second-named party type) and years ("1990-2005", inclusive).
 // Design: docs/case_views_implementation.md §5–§7.
-import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, groupLabel, jurisdictionGroup } from "./jurisdiction.js";
+import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, groupLabel, jurisdictionGroup, placeName } from "./jurisdiction.js";
+import { WEIGHTS, WEIGHT_LABEL, authorityOf } from "./authority.js";
 import { runDocuments } from "./stats.js";
 
 export const BANDS = [
@@ -23,12 +24,12 @@ export const BANDS = [
 
 // High-level outcome groups (§5); the court's own words are in outcome.ruling.
 export const OUTCOME_GROUPS = [
-  { key: "responsibility_decided", label: "Responsibility decided" },
-  { key: "earlier_decision_reviewed", label: "Earlier decision reviewed" },
-  { key: "sent_back", label: "Sent back" },
-  { key: "penalty_or_remedy_set", label: "Penalty or remedy set" },
-  { key: "procedural_ruling", label: "Procedural ruling" },
-  { key: "unknown", label: "Unknown" },
+  { key: "responsibility_decided", label: "Responsibility decided", chart: "#0072B2" },
+  { key: "earlier_decision_reviewed", label: "Earlier decision reviewed", chart: "#E69F00" },
+  { key: "sent_back", label: "Sent back", chart: "#009E73" },
+  { key: "penalty_or_remedy_set", label: "Penalty or remedy set", chart: "#CC79A7" },
+  { key: "procedural_ruling", label: "Procedural ruling", chart: "#56B4E9" },
+  { key: "unknown", label: "Unknown", chart: "#CFCEC7" },
 ];
 
 // Who the result favours, relative to the side that brought the case.  The only outcome colours
@@ -41,13 +42,13 @@ export const SUCCEEDED = [
 ];
 
 export const COURT_LEVELS = [
-  { key: "apex", label: "Supreme Court" },
-  { key: "appeal", label: "Appeal courts" },
-  { key: "superior", label: "Superior courts" },
-  { key: "provincial", label: "Provincial courts" },
-  { key: "tribunal", label: "Tribunals" },
-  { key: "other", label: "Other" },
-  { key: "unknown", label: "Unknown" },
+  { key: "apex", label: "Supreme Court", chart: "#0072B2" },
+  { key: "appeal", label: "Appeal courts", chart: "#56B4E9" },
+  { key: "superior", label: "Superior courts", chart: "#009E73" },
+  { key: "provincial", label: "Provincial courts", chart: "#E69F00" },
+  { key: "tribunal", label: "Tribunals", chart: "#CC79A7" },
+  { key: "other", label: "Other", chart: "#77766F" },
+  { key: "unknown", label: "Unknown", chart: "#CFCEC7" },
 ];
 
 // Party types of the case name (legalrag/ingestion/case_cards.py party_type), grid order.
@@ -77,7 +78,7 @@ export function runCases(run) {
       band: d.band ?? null,
       card: d.card ?? null,
       used_in_views: Boolean(d.used_in_views),
-      court_level: isStatute ? null : d.card?.court_level || "unknown",
+      court_level: isStatute ? null : d.court_level || d.card?.court_level || "unknown",
       outcome: isStatute ? null : d.card?.outcome || null,
     };
   });
@@ -91,8 +92,10 @@ const FACETS = {
   succeeded: (c) => outcomeSegment(c), // who succeeded, or "unknown" when the outcome wasn't extracted
   band: (c) => c.band,
   doc_type: (c) => c.doc_type,
+  weight: (c, province) => authorityOf(c, province).key,
   decade: (c) => (c.year ? Math.floor(c.year / 10) * 10 : null),
   parties: (c) => partyPair(c),
+  self_rep: (c) => (c.card?.self_represented ? "yes" : null),
 };
 
 // Filters that aren't "facet value equals": a case names many statutes; years is a range.
@@ -126,7 +129,7 @@ export function statuteLabel(key) {
   return j && j !== "federal" && j !== "?" ? `${name} (${j})` : name;
 }
 
-// Display label of a facet value ("Appeal courts", "Sent back", "Saskatchewan", …).
+// Display label of a facet value ("Appeal courts", "Sent back", "Your province (SK)", …).
 export function facetLabel(key, value, provinceLabel) {
   const labels = {
     jurisdiction: (v) => groupLabel(v, provinceLabel) || GROUP_LABEL[v],
@@ -135,6 +138,8 @@ export function facetLabel(key, value, provinceLabel) {
     succeeded: (v) => labelOf(OUTCOME_SEGMENTS)[v],
     band: (v) => labelOf(BANDS)[v],
     doc_type: (v) => labelOf(DOC_TYPES)[v],
+    weight: (v) => WEIGHT_LABEL[v],
+    self_rep: () => "Someone had no lawyer",
     decade: (v) => `${v}s`,
     statute: statuteLabel,
     parties: (v) => String(v).split("|").map((t) => labelOf(PARTY_TYPES)[t] || t).join(" v. "),
@@ -150,6 +155,8 @@ export const FACET_TITLE = {
   succeeded: "Who succeeded",
   band: "Relevance",
   doc_type: "Type",
+  weight: "Weight in court",
+  self_rep: "Without a lawyer",
   decade: "Decade",
   statute: "Statute",
   parties: "Parties",
@@ -164,7 +171,7 @@ export function filterCases(cases, filter = {}, { province, skip } = {}) {
 
 // [{value, label, count, color?}] for one facet, counted under the other filters, in display order.
 export function facetCounts(cases, key, filter = {}, { province, provinceLabel } = {}) {
-  const counts = new Map();
+  const counts = new Map(cases.map((c) => facetValue(c, key, province)).filter((v) => v != null).map((v) => [v, 0]));
   for (const c of filterCases(cases, filter, { province, skip: key })) {
     const v = facetValue(c, key, province);
     if (v != null) counts.set(v, (counts.get(v) || 0) + 1);
@@ -176,6 +183,7 @@ export function facetCounts(cases, key, filter = {}, { province, provinceLabel }
     succeeded: OUTCOME_SEGMENTS.map((x) => x.key),
     band: BANDS.map((x) => x.key),
     doc_type: DOC_TYPES.map((x) => x.key),
+    weight: WEIGHTS.map((x) => x.key),
   }[key] || [...counts.keys()].sort((a, b) => (a > b ? 1 : -1));
   return order
     .filter((v) => counts.has(v))
@@ -206,6 +214,17 @@ export function bandOf(score, bands) {
   return s >= bands.strong ? "strong" : s >= bands.related ? "related" : "weak";
 }
 
+export function withReachableStrong(run) {
+  const view = run.views?.case_landscape;
+  const bands = view?.spec?.relevance_bands;
+  const best = Math.max(0, ...runDocuments(run).map((d) => d.relevance || 0));
+  if (!bands || !best || bands.strong <= best) return run;
+  const fixed = { ...bands, strong: (bands.related + best) / 2 };
+  const documents = view.spec.documents.map((d) => ({ ...d, band: bandOf(d.relevance, fixed) }));
+  const spec = { ...view.spec, relevance_bands: fixed, documents };
+  return { ...run, views: { ...run.views, case_landscape: { ...view, spec } } };
+}
+
 export function runBands(run) {
   return run?.views?.case_landscape?.spec?.relevance_bands || null;
 }
@@ -221,6 +240,8 @@ export function caseColor(c, colorBy, province) {
   }
   return GROUP_COLOR[jurisdictionGroup(c.jurisdiction, province)];
 }
+
+export const courtOrPlace = (c) => c.court || placeName(c.jurisdiction);
 
 // Legend of caseColor() for these cases: only the colours that appear, in display order.
 export function colorLegend(cases, colorBy, { province, provinceLabel } = {}) {
