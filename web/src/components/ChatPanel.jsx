@@ -5,10 +5,13 @@ import { applyStepEvent, closeSteps, fmtSeconds, runningHint, totalSeconds } fro
 import { addChatView, addEvidence, chatViews, setChatFact } from "../lib/exploration.js";
 import { chatBlocks, copyText, sourceName } from "../lib/chatText.js";
 import { splitTerms } from "../lib/glossary.js";
-import { TAB_LABEL } from "../lib/tabs.js";
+import { TAB_LABEL, tabId } from "../lib/tabs.js";
 import { useFitBelow } from "../lib/useFitBelow.js";
+import { whereOf, whereRequest } from "../lib/where.js";
+import KeepButton from "./KeepButton.jsx";
 import Meta from "./Meta.jsx";
 import { Term, useNote } from "./Terms.jsx";
+import ViewBody from "./ViewBody.jsx";
 
 const CITE = /\[(e\d+(?:\s*,\s*e\d+)*)\]/g;
 const plain = (s) => s.replace(/^\s*(?:[*\-•]|\d+[.)])\s+/, "").replace(/\s*\[e\d+(?:\s*,\s*e\d+)*\]/g, "").replaceAll("**", "");
@@ -19,11 +22,12 @@ const ABOVE_QUESTION_PX = 14;
 const replies = new Map();
 const SourcesById = createContext({});
 
-// Chat panel: chat about one exploration, beside every tab (open by default).
+// Chat panel: chat about one exploration, beside every tab (closed until asked for).
+// Charts the chat makes are drawn in its reply; "Keep" puts one on My board.
 // Threads live in run.chat; each question records where it was asked ("asked
 // on …" jumps back there).  The "Looking at" line follows the current tab and
 // selection unless pinned.  Answers come from POST /api/chat and cite [eN].
-function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEvidence, onGoTab, onOpenView, onClose, open, focusAsk }) {
+function Panel({ run, userId, tab, context, suggestions, updateRun, sources, onOpenEvidence, onGoTab, onEnlarge, isKept, onKeep, onClose, open, focusAsk }) {
   const [draft, setDraft] = useState(run.chat.draft || "");
   const [pinned, setPinned] = useState(null); // {tab, context}
   const [threadsOpen, setThreadsOpen] = useState(false);
@@ -139,7 +143,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
           evidence: run.evidence.filter((e) => e.kind === "passage"),
           facts: facts.map((f) => ({ question: f.question, answer: f.answer })),
           view_count: chatViews(run).length,
-          scope: run.scope === "all" ? "all" : "profile",
+          where: whereRequest(whereOf(run)),
           user_id: userId,
         },
         (ev) => {
@@ -189,16 +193,16 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
     <aside ref={panelRef} className="chat" aria-label="Ask about this exploration" hidden={!open} onKeyDown={onKeyDown}>
       <div className="chat-head">
         <button type="button" className="chat-thread-btn" aria-expanded={threadsOpen} onClick={() => setThreadsOpen((o) => !o)} disabled={!threads.length}>
-          <span className="chat-title">{thread?.title || "New thread"}</span>
+          <span className="chat-title">{thread?.title || "Ask"}</span>
           {threads.length > 0 && <span aria-hidden="true" className="small">▾</span>}
         </button>
-        <button type="button" className="btn ghost tiny" onClick={() => setChat((c) => ({ ...c, cur: null }))}>+ New</button>
+        {thread && <button type="button" className="link" onClick={() => setChat((c) => ({ ...c, cur: null }))}>New chat</button>}
         <button type="button" className="icon-btn" aria-label="Close the Ask panel" onClick={onClose}>×</button>
       </div>
 
       {threadsOpen && (
         <div ref={threadsRef} className="chat-threads">
-          <span className="lbl">Threads in this exploration</span>
+          <span className="muted">Chats in this exploration</span>
           {threads.map((t) => {
             const n = t.msgs.filter((m) => m.role === "user").length;
             return (
@@ -214,7 +218,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
                 <span className="chat-thread-title">{t.title}</span>
                 <Meta className="small muted" items={[
                   `${n} question${n === 1 ? "" : "s"}`,
-                  t.msgs[0] && `started on ${TAB_LABEL[t.msgs[0].where]}`,
+                  t.msgs[0] && `started on ${TAB_LABEL[tabId(t.msgs[0].where)]}`,
                 ]} />
               </button>
             );
@@ -223,7 +227,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
       )}
 
       <div className="chat-ctx">
-        <span className="lbl">Looking at</span>
+        <span className="muted small">Looking at</span>
         <span className="chat-ctx-label" title={ctx}>{ctx}</span>
         <button
           type="button"
@@ -238,9 +242,9 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
 
       <div ref={boxRef} className="chat-msgs" aria-live="polite" onScroll={onScroll}>
         {!msgs.length && (
-          <p className="small muted">
-            Ask anything about what you're looking at. The chat can search again, ask you one fact, compare cases or count them.
-            {nSources > 0 ? ` Answers cite this exploration's ${nSources} sources.` : " Sources are still loading."}
+          <p className="muted">
+            Ask about what you're looking at, or ask for a chart.
+            {nSources > 0 ? " Every answer cites your sources." : " Sources are still loading."}
           </p>
         )}
         {msgs.map((m, i) =>
@@ -274,9 +278,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
                 </p>
               )}
               {(m.views || []).map((v) => (
-                <button key={v.view_id} type="button" className="chat-view-btn" onClick={() => onOpenView(v.view_id)}>
-                  Open graph: {v.title} →
-                </button>
+                <ChatView key={v.view_id} view={run.views[v.view_id]} {...{ sources, onOpenEvidence, onEnlarge, isKept, onKeep }} />
               ))}
               {m.factQ && <FactCard q={m.factQ} disabled={busy} onAnswer={(a) => answerFact(i, m.factQ, a)} />}
               {m.text && !m.pending && !m.factQ && !unfinished(m) && <CopyButton text={m.text} />}
@@ -318,7 +320,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
               e.preventDefault();
               send(draft);
             }}
-            placeholder="Ask about this exploration…"
+            placeholder="Ask a question"
           />
           {busy ? (
             <button type="button" aria-label="Stop the reply" title="Stop the reply" onClick={(e) => e.detail < 2 && replies.get(thread.id)?.abort()}>
@@ -335,7 +337,7 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
           )}
         </div>
         {draft.length >= MAX_MESSAGE && <p className="small muted" role="status">This is the longest question you can send.</p>}
-        <Meta className="small muted" items={["Answers use only this exploration's sources", "Not legal advice"]} />
+        <p className="small muted">Not legal advice.</p>
       </form>
     </aside>
   );
@@ -344,8 +346,26 @@ function Panel({ run, userId, tab, context, suggestions, updateRun, onOpenEviden
 export default function ChatPanel({ sources, ...props }) {
   return (
     <SourcesById.Provider value={sources}>
-      <Panel {...props} />
+      <Panel sources={sources} {...props} />
     </SourcesById.Provider>
+  );
+}
+
+// A chart or map the chat made, inside its reply.  A map too wide for the panel opens large.
+function ChatView({ view, sources, onOpenEvidence, onEnlarge, isKept, onKeep }) {
+  const [picked, setPicked] = useState(null);
+  if (!view) return null;
+  const chart = view.renderer === "vega" || view.kind === "stats_chart";
+  return (
+    <section className="chat-chart" aria-label={view.title}>
+      <b>{view.title}</b>
+      {chart && <ViewBody view={view} evidenceById={sources} selected={picked} onSelect={setPicked} onOpen={onOpenEvidence} />}
+      {picked && <p className="small">{picked.label}: {withCitations(`[${picked.evidenceIds.join(", ")}]`, onOpenEvidence)}</p>}
+      <span className="toggles">
+        <KeepButton item={{ type: "view", ref: view.view_id }} isKept={isKept} onKeep={onKeep} />
+        <button type="button" className="pill" onClick={() => onEnlarge(view.view_id)}>{chart ? "Enlarge" : "Open"}</button>
+      </span>
+    </section>
   );
 }
 

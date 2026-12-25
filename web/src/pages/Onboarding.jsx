@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.js";
+import Brand from "../components/Brand.jsx";
 import ProvinceTiles from "../components/ProvinceTiles.jsx";
 import { coverageNote } from "../lib/coverage.js";
 
@@ -51,10 +52,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
   return (
     <div className="page onboarding">
       <header className="topbar">
-        <span className="brand static">
-          <i className="brand-dot" />
-          <span className="disp">LegalRAG Explore</span>
-        </span>
+        <Brand />
         <span className="spacer" />
         {onCancel ? (
           <button type="button" className="link" onClick={onCancel}>Cancel</button>
@@ -68,8 +66,9 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
         <ol className="steps-list" aria-label="Setup steps">
           {STEPS.map((label, i) => (
             <li key={label} className={i === step ? "cur" : i < step ? "done" : ""}>
-              <span className="num">{i < step ? "✓" : `0${i + 1}`}</span>
-              <span>{label}</span>
+              {i <= step ? (
+                <button type="button" className="step-link" aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}>{label}</button>
+              ) : <span>{label}</span>}
             </li>
           ))}
         </ol>
@@ -78,7 +77,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
           {step === 0 && (
             <>
               <h1 className="disp h-l">Where are you?</h1>
-              <p className="muted">Sources from your province or territory come first, alongside federal law.</p>
+              <p className="muted">We search your province and federal law first. You can change this for any question.</p>
               <ProvinceTiles
                 ariaLabel="Province or territory"
                 onPick={setProvince}
@@ -106,10 +105,10 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
                 ))}
               </div>
               <p className="row wrap baseline">
-                <span className={`disp h-s ${provinceLabel ? "accent" : "muted"}`}>{provinceLabel || "Choose one"}</span>
-                {coverage && <span className="muted small coverage">{coverage}</span>}
+                <b className={provinceLabel ? "" : "muted"}>{provinceLabel || "Choose one"}</b>
+                {coverage && <span className="muted coverage">{coverage}</span>}
                 {nonProvince.some((p) => p.code === province) && (
-                  <span className="muted small">Sources from every province and federal law.</span>
+                  <span className="muted">Every province and federal law.</span>
                 )}
               </p>
             </>
@@ -123,7 +122,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
                   <button
                     key={f.key}
                     type="button"
-                    className={`opt ${familiarity === f.key ? "on" : ""}`}
+                    className={`choice ${familiarity === f.key ? "on" : ""}`}
                     aria-pressed={familiarity === f.key}
                     onClick={() => setFamiliarity(f.key)}
                   >
@@ -132,7 +131,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
                         <i key={b} className={b <= i ? "fill" : ""} style={{ height: 16 + b * 10 }} />
                       ))}
                     </span>
-                    <span className="disp h-s">{f.label}</span>
+                    <b>{f.label}</b>
                     <span className="muted">{f.description}</span>
                   </button>
                 ))}
@@ -144,16 +143,15 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
             <>
               <h1 className="disp h-l">What brings you here?</h1>
               <div className="options">
-                {options.goals.map((g, i) => (
+                {options.goals.map((g) => (
                   <button
                     key={g.key}
                     type="button"
-                    className={`opt ${goal === g.key ? "on" : ""}`}
+                    className={`choice ${goal === g.key ? "on" : ""}`}
                     aria-pressed={goal === g.key}
                     onClick={() => setGoal(g.key)}
                   >
-                    <span className="num">0{i + 1}</span>
-                    <span className="disp h-s">{g.label}</span>
+                    <b>{g.label}</b>
                     <span className="muted">{g.description}</span>
                   </button>
                 ))}
@@ -173,6 +171,7 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
           {step === 3 && (
             <>
               <h1 className="disp h-l">Pick a few topics</h1>
+              <p className="muted">Optional. They shape how answers are written.</p>
               <div className="chips">
                 {chips.map((name) => (
                   <button
@@ -186,8 +185,9 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
                   </button>
                 ))}
               </div>
-              <div className="underline-input small-input">
+              <div className="add-topic">
                 <input
+                  className="field"
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
                   onKeyDown={(e) => {
@@ -210,14 +210,14 @@ export default function Onboarding({ options, profile, onDone, onCancel }) {
               <button type="button" className="btn ghost" onClick={() => setStep(step - 1)}>Back</button>
             )}
             <span className="spacer" />
-            <span className="lbl">{step + 1} / {STEPS.length}</span>
+            <span className="muted">Step {step + 1} of {STEPS.length}</span>
             {isLast ? (
               <button type="button" className="btn primary" onClick={save} disabled={busy}>
-                {busy ? "Saving…" : "Start exploring"} <span aria-hidden="true">→</span>
+                {busy ? "Saving…" : "Start exploring"}
               </button>
             ) : (
               <button type="button" className="btn primary" onClick={() => setStep(step + 1)}>
-                Next <span aria-hidden="true">→</span>
+                Next
               </button>
             )}
           </div>

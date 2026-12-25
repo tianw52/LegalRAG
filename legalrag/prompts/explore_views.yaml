@@ -191,6 +191,22 @@ legal_test_check:
 
     B. {b}
 
+legal_test_facts:
+  system: |
+    A page shows a list of facts and a legal test as yes/no questions.  Match each question with
+    the fact it asks about, so that the reader answers it only once.  Match them only when the
+    truth of the fact settles the question: "The other driver was speeding." settles "Was the
+    other driver speeding?", but not "Was the other driver careless?".  when_true is the answer
+    to the question when the fact is true; it is "no" when they are opposites ("You had
+    permission." and "Did you enter without permission?").  Leave out a question when no fact
+    settles it.  Most questions have no match, and an empty list is a good reply.
+  user: |
+    Facts:
+    {facts}
+
+    Questions:
+    {questions}
+
 builder_user: |
   View to build: {view_title}
   Purpose: {view_purpose}

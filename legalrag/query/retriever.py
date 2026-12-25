@@ -79,6 +79,8 @@ class OpenSearchRetriever(BaseRetriever):
             filters["citation"] = query.citation_filter
         if query.jurisdiction_filter:
             filters["jurisdiction"] = query.jurisdiction_filter
+        if query.doc_type_filter:
+            filters["doc_type"] = query.doc_type_filter
         # Date range handled separately if needed via range query; placeholder for now
         return filters
 

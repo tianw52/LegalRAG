@@ -39,7 +39,7 @@ from legalrag.explore.cases import (
     relevance_bands,
 )
 from legalrag.explore.judge import judge_cases
-from legalrag.explore.profile import UserProfile, filter_province
+from legalrag.explore.profile import UserProfile, Where, filter_province
 from legalrag.explore.schemas import Evidence, ExplorationPlan, View
 from legalrag.explore.trace import Trace, TraceStore
 from legalrag.ingestion.case_cards import court_level
@@ -146,6 +146,7 @@ class ExplorationEngine:
             query_text=sq.reformulated_query or sq.raw_query,
             top_k=self._retrieval_cfg["top_k"],
             jurisdictions=jurisdictions,
+            doc_types=sq.doc_type_filter,
         ) as rec:
             sq.jurisdiction_filter = jurisdictions
             candidates = self._retriever.retrieve(sq)
@@ -274,15 +275,17 @@ class ExplorationEngine:
     # ── Main entry point ──────────────────────────────────────────────────────
 
     async def explore(
-        self, question: str, profile: UserProfile | None, scope: Scope = "profile"
+        self, question: str, profile: UserProfile | None, scope: Scope = "profile", where: Where | None = None
     ) -> AsyncIterator[dict[str, Any]]:
+        if where:
+            profile = where.profile(profile)
         trace = Trace(question, profile.model_dump() if profile else None, scope)
         trace.data["llm_model"] = await served_model(settings.explore.llm_model or settings.llm.model)
         self.traces.add(trace)
         status = "cancelled"  # if the client disconnects before we finish
         try:
             yield {"event": "trace", "trace_id": trace.trace_id, "llm_model": trace.data["llm_model"]}
-            async for event in self._explore(question, profile, scope, trace):
+            async for event in self._explore(question, profile, scope, where, trace):
                 yield event
             status = "done"
         except Exception:
@@ -292,14 +295,18 @@ class ExplorationEngine:
             trace.finish(status)
 
     async def _explore(
-        self, question: str, profile: UserProfile | None, scope: Scope, trace: Trace
+        self, question: str, profile: UserProfile | None, scope: Scope, where: Where | None, trace: Trace
     ) -> AsyncIterator[dict[str, Any]]:
         yield {"event": "status", "stage": "formulating", "message": "Understanding your question…"}
         sq, warning = await self._formulate(question, trace)
         if warning:
             yield {"event": "view_error", "view_id": "formulator", "message": warning}
 
-        jurisdictions = self._jurisdictions(profile, scope)
+        if where:
+            jurisdictions = where.jurisdictions(self._juris_cfg["always_include"])
+            sq.doc_type_filter = where.doc_types
+        else:
+            jurisdictions = self._jurisdictions(profile, scope)
         yield {"event": "status", "stage": "retrieving", "message": "Searching Canadian legal sources…"}
         candidates, relaxed = await asyncio.to_thread(self._search, sq, jurisdictions, trace)
         ranked = await asyncio.to_thread(self._rerank, sq, candidates, trace)
@@ -315,6 +322,7 @@ class ExplorationEngine:
             "jurisdictions": None if relaxed else jurisdictions,
             "relaxed": relaxed,
             "scope": scope,
+            "doc_types": sq.doc_type_filter,
             "retrieved": len(candidates),
         }
 
@@ -354,6 +362,8 @@ class ExplorationEngine:
             self._task(trace, "fact_toggle", views.fact_toggle(ctx, valid_ids, trace)): "fact_toggle",
             self._task(trace, "plan", views.plan(ctx, trace)): "plan",
         }
+        facts: View | None = None
+        tests: list[View] = []  # legal tests waiting for the facts
         try:
             while pending:
                 done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
@@ -380,6 +390,15 @@ class ExplorationEngine:
                             pending[self._task(trace, f"adhoc_{i}:{pv.kind}", coro)] = f"adhoc_{i}"
                     elif isinstance(result, View):
                         yield {"event": "view", "view": result.model_dump()}
+                        if result.kind == "fact_toggle":
+                            facts = result
+                        elif result.kind == "legal_test" and not label.startswith("link_"):
+                            tests.append(result)
+                        while facts and facts.spec["facts"] and tests:
+                            test = tests.pop()  # sent again once its questions are tied to the facts
+                            name = f"link_{test.view_id}"
+                            coro = asyncio.wait_for(views.link_facts(test, facts, trace), timeout=self._extra_view_timeout)
+                            pending[self._task(trace, name, coro)] = name
         finally:
             # Client disconnected (or a new exploration replaced this one):
             # don't leave LLM calls running for a response nobody will read.
@@ -483,7 +502,7 @@ class ExplorationEngine:
                                "case_name": m.get("case_name"), "citation": m.get("citation"),
                                "court": m.get("court"), "jurisdiction": m.get("jurisdiction"),
                                "year": m.get("year"), "doc_type": m.get("doc_type"), "url": m.get("url"),
-                               "court_level": card.get("court_level"),
+                               "court_level": card.get("court_level"), "origin": card.get("origin"),
                                "outcome": (card.get("outcome") or {}).get("group")})
             names = [[s["label"] for s in (cards.get(d) or {}).get("statutes") or []] for d in cv.doc_ids]
             self._map = {"points": points, "landmarks": semantic.landmarks(cv.xy, names)}

@@ -1,17 +1,15 @@
-// Build progress of one run (Overview progress panel, locked tabs).
+// Build progress of one run (search progress, locked tabs), out of 100%.
 // Stages follow the engine (legalrag/explore/engine.py); facts and summary
-// run in parallel, relation maps start once the planner has chosen them.
+// run in parallel, the legal test starts once the planner has chosen it.
 // While a stage runs its bar is an estimate from `expect` (seconds); it only
 // completes when the real event arrives.
 
-import { chatViews } from "./exploration.js";
-
 export const STAGES = [
-  { id: "understand", label: "Understanding your question", short: "Understand question", w: 10, expect: 8 },
-  { id: "sources", label: "Finding and ranking sources", short: "Find sources", w: 30, expect: 30, opens: ["sources", "profile", "outcomes", "timeline"] },
-  { id: "facts", label: "Writing the fact breakdown", short: "Facts", w: 25, expect: 45, opens: ["whatif", "whatiftable"] },
-  { id: "summary", label: "Writing the summary and follow-ups", short: "Summary", w: 15, expect: 45, opens: ["overview"] },
-  { id: "relations", label: "Drawing the relation maps", short: "Relations", w: 20, expect: 60, opens: ["relations"] },
+  { id: "understand", label: "Reading your question", w: 10, expect: 8 },
+  { id: "sources", label: "Finding the best sources", w: 30, expect: 30 },
+  { id: "summary", label: "Writing the short answer", w: 15, expect: 45 },
+  { id: "facts", label: "Working out which facts matter", w: 25, expect: 45 },
+  { id: "relations", label: "Drawing the legal test", w: 20, expect: 60 },
 ];
 
 // [start, end] milestones per stage (keys of run.marks; "start" = run.startedAt)
@@ -43,6 +41,7 @@ export function runProgress(run, now = Date.now()) {
   });
   const by = Object.fromEntries(stages.map((s) => [s.id, s]));
   const settled = (id) => by[id].status === "done" || by[id].status === "failed";
+  const listed = settled("sources") && Boolean(run.done || run.marks.case_landscape); // the list of cases follows the passages
   return {
     stages,
     pct: run.done ? 100 : Math.min(99, Math.round(total)),
@@ -50,16 +49,11 @@ export function runProgress(run, now = Date.now()) {
     running: stages.filter((s) => s.status === "running"),
     ready: {
       overview: true,
-      sources: settled("sources"),
-      profile: settled("sources"),
-      outcomes: settled("sources"),
-      timeline: settled("sources"),
-      whatif: settled("facts"),
-      whatiftable: settled("facts"),
-      place: settled("sources"),
-      map: settled("sources"),
-      relations: settled("summary"), // the tab lists the planned maps and builds them in place
-      chat: chatViews(run).length > 0,
+      map: listed,
+      sources: listed,
+      hub: listed,
+      board: true,
+      facts: settled("facts") || settled("relations"),
     },
   };
 }

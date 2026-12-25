@@ -69,6 +69,16 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
 
 ## 3. Data quality
 
+- [ ] **Bring the indexes up to date** (requested 2026-12-24). The code tags every document and gives
+  federal cases an `origin` (card version 4); the laptop index and the live site still have the old tags
+  (116 of 1,117 documents differ on the laptop, 73 of them `unknown`).
+  - Laptop first: `python scripts/update_courts.py --apply`, then `python scripts/build_case_cards.py --index`
+    (it has no `canlegal-cases` index yet).
+  - Then the live site, with `data/app/case_outcomes.jsonl` present, or the rebuilt cards lose their
+    outcomes. New snapshot `canlegal-cases-v4`.
+  - Send `origin` through `/api/corpus_map` when the map home page is built.
+- [ ] **Wrong or empty case names** in the dataset: 1995 CanLII 150 (R. v. Bernshaw) is "Supreme Court of Canada",
+  1993 CanLII 41 is empty.
 - [ ] **Statute `kind` on the card** (requested 2026-12-21). Today Acts, Codes, Charters,
   Rules and Regulations all sit in `statutes` with nothing to tell them apart. Corpus
   counts by name ending: Act 1,834, Code 492, Rules 276, Charter 221, Regulation(s) 115;
@@ -77,7 +87,7 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
     `case_cards.statutes_cited`, from the name's ending (`_KIND` already finds it).
   - Send it in `compact_card`, then let "Statutes in common" split or label them
     (for example "Acts and Codes" vs "Regulations and Rules").
-  - Rebuild the cards (CARD_VERSION 4), then run `scripts/refresh_demo_cards.py`.
+  - Rebuild the cards (CARD_VERSION 5), then run `scripts/refresh_demo_cards.py`.
 - [ ] **Regulations cited only by number are missed** (requested 2026-12-21). The statute
   pattern needs a name ending in "Regulation(s)", so "O. Reg. 194/90", "SOR/2002-227",
   "Alta Reg 123/2004", "B.C. Reg. …" and "C.R.C., c. …" are never caught. Not yet

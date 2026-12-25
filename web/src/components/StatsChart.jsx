@@ -13,13 +13,11 @@ export function seriesColor(series, label) {
 }
 
 function casesText(spec) {
-  return `${spec.total_cases} distinct case${spec.total_cases === 1 ? "" : "s"}`;
+  return `${spec.total_cases} case${spec.total_cases === 1 ? "" : "s"}`;
 }
 
 function sourceNote(spec) {
-  return spec.from_cards
-    ? "Counted by code from the case cards (outcomes were read from each decision by a language model)."
-    : "Counted by code from the sources' metadata.";
+  return spec.from_cards ? "Outcomes were read from each decision by a language model." : "";
 }
 
 export default function StatsChart({ spec, selected, onSelect }) {
@@ -49,7 +47,7 @@ export default function StatsChart({ spec, selected, onSelect }) {
         );
       })}
       <p className="small muted stats-note">
-        {casesText(spec)} in this exploration's sources. {sourceNote(spec)}
+        {casesText(spec)}, counted from your sources. {sourceNote(spec)}
       </p>
     </div>
   );
@@ -107,7 +105,7 @@ function SplitChart({ spec, selected, onSelect }) {
         </tbody>
       </table>
       <p className="small muted stats-note">
-        {casesText(spec)} in this exploration's sources, split by {spec.by_label?.toLowerCase()}. {sourceNote(spec)}
+        {casesText(spec)}, counted from your sources. {sourceNote(spec)}
       </p>
     </div>
   );

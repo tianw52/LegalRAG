@@ -1,207 +1,108 @@
-// Sources: every retrieved case and statute (design: "Cases hub" canvas,
-// docs/case_views_implementation.md step 4).
+// Sources: every retrieved case and law, beside a reader with the full text.
 //
-//   left    facets (jurisdiction, weight in court, court level, outcome, type,
-//           cases where someone had no lawyer); counts follow the other filters
-//   centre  relevance strip + case table (Relevance, Case, Court and level, Year, Length,
-//           Outcome, Where the matches are; sort by relevance or year from the header),
-//           weak cases faded
-//   right   CaseReader: the focused case's card, outcome, cites / cited by and full text
+//   top     how many, legend, filters (the less common ones behind "More filters")
+//   left    the list: name, court, year and a bar for how well it matches
+//   right   CaseReader: the open document at the passage that matched
 //
-// Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
-// tabs share them.  Relevance = best passage score; bands are the question's own
+// Filters live on the run (run.filter, run.colorBy) so the Case Hub
+// shares them.  Relevance = best passage score; bands are the question's own
 // (lib/cases.js).  Old demos without cards or bands still render.
 import { useRef, useState } from "react";
 import CaseReader from "../components/CaseReader.jsx";
-import FacetList from "../components/FacetList.jsx";
 import FilterBar from "../components/FilterBar.jsx";
-import Meta from "../components/Meta.jsx";
-import OutcomeChip from "../components/OutcomeChip.jsx";
-import MatchPositions from "../components/charts/MatchPositions.jsx";
-import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
-import { Pending, TabHead } from "../components/primitives.jsx";
-import {
-  COURT_LEVELS, FACET_TITLE, caseColor, courtOrPlace, facetCounts, filterCases, hasOutcomes, runBands, runCases,
-} from "../lib/cases.js";
-import { authorityOf } from "../lib/authority.js";
-import { oldLawOf } from "../lib/oldLaws.js";
-import { citationLinks, lengthPos, passagePositions, shortCount } from "../lib/profile.js";
+import Legend from "../components/Legend.jsx";
+import { Pending, Segmented } from "../components/primitives.jsx";
+import { caseColor, colorLegend, courtOrPlace, filterCases, hasOutcomes, runBands, runCases } from "../lib/cases.js";
+import { citationLinks } from "../lib/profile.js";
 import { runPassages } from "../lib/stats.js";
 
-const FACETS = ["jurisdiction", "weight", "court_level", "outcome", "doc_type", "self_rep"];
-const LEVEL = Object.fromEntries(COURT_LEVELS.map((l) => [l.key, l.label]));
-// Sortable columns (descending); ties keep the server's order.
+const MORE = ["weight", "outcome", "doc_type", "self_rep"];
+const ORDER = [{ value: "relevance", label: "Best match" }, { value: "year", label: "Newest" }];
+// Descending; ties keep the server's order.
 const SORT = {
   relevance: (a, b) => (b.relevance ?? -1) - (a.relevance ?? -1),
   year: (a, b) => (b.year ?? 0) - (a.year ?? 0),
 };
 
 export default function SourcesTab({
-  run, province, provinceLabel, focusId, setFocusId, jump, filter, setFilter, colorBy, setColorBy,
+  run, province, provinceLabel, focusId, setFocusId, jump, filter, setFilter, colorBy, setColorBy, isKept, onKeep,
 }) {
   const [order, setOrder] = useState("relevance");
   const listRef = useRef(null);
   const cases = runCases(run);
   const passages = runPassages(run);
+
+  if (!passages.length) return <section className="band"><Pending label="Finding sources…" /></section>;
+
   const bands = runBands(run);
-  const topic = run.plan?.topic || "Sources";
-
-  if (!passages.length) {
-    return <><TabHead title={topic} /><section className="band"><Pending label="Retrieving sources…" /></section></>;
-  }
-
   const outcomes = hasOutcomes(cases);
-  const facets = FACETS.filter((k) => k !== "outcome" || outcomes);
+  const by = outcomes ? colorBy : "jurisdiction";
   const opts = { province, provinceLabel };
   const shown = filterCases(cases, filter, opts).slice().sort(SORT[order]);
   const focus = passages.find((p) => p.evidence_id === focusId) || passages.find((p) => p.doc_id === shown[0]?.doc_id) || passages[0];
   const focusCase = cases.find((c) => c.doc_id === focus?.doc_id);
-  const strong = cases.filter((c) => c.band === "strong").length;
-  const colorFor = (c) => caseColor(c, colorBy, province);
-  const links = citationLinks(cases); // over the whole question, not the filtered list
+  const colorFor = (c) => caseColor(c, by, province);
   const openCase = (c) => setFocusId(c.evidence_ids[0]);
+  const firstWeak = order === "relevance" ? shown.findIndex((c) => c.band === "weak") : -1;
   const backToList = () => {
-    const row = listRef.current?.querySelector("li.open .case-row");
+    const row = listRef.current?.querySelector(".rowlink.on");
     (row || listRef.current)?.scrollIntoView({ block: row ? "center" : "start" });
     row?.focus({ preventScroll: true });
   };
 
   return (
-    <>
-      <TabHead title={topic}>
-        <Meta className="lbl" items={[
-          `Shown ${shown.length} of ${cases.length}`,
-          bands && `${strong} strong ${strong === 1 ? "match" : "matches"}`,
-          `${passages.length} passages`,
-        ]} />
-      </TabHead>
-      <FilterBar filter={filter} onFilter={setFilter} listed={facets} provinceLabel={provinceLabel}
-        colorBy={colorBy} onColorBy={outcomes ? setColorBy : null} />
-      <div className="sources">
-        <aside className="src-filters" aria-label="Filters">
-          {facets.map((k) => (
-            <FacetList key={k} title={FACET_TITLE[k]} items={facetCounts(cases, k, filter, opts)}
-              selected={filter[k] ?? null} onSelect={(v) => setFilter({ ...filter, [k]: v })} />
-          ))}
-          <p className="small muted">Counts update with the other filters.</p>
-        </aside>
-
-        <section className="src-docs" ref={listRef}>
-          <div className="src-docs-head">
-            <div className="row baseline">
-              <h2 className="lbl grow">Relevance (best passage score)</h2>
-              {bands && (
-                <span className="small muted">
-                  Dashed lines: strong from {bands.strong.toFixed(2)}, related from {bands.related.toFixed(2)} for this question
-                </span>
-              )}
-            </div>
-            <RelevanceStrip cases={shown} bands={bands} selectedId={focus?.doc_id} colorFor={colorFor}
-              onSelect={(c) => setFocusId(c.evidence_ids[0])} />
-          </div>
-          {shown.length === 0 ? (
-            <p className="src-empty muted">No case matches these filters. <button type="button" className="link" onClick={() => setFilter({})}>Clear filters</button></p>
-          ) : (
-            <div className="case-table" role="table" aria-label="Cases">
-              <div className="case-head lbl" role="row">
-                <SortHead id="relevance" label="Relevance" order={order} setOrder={setOrder} />
-                <span role="columnheader">Case</span>
-                <span role="columnheader">Court and level</span>
-                <SortHead id="year" label="Year" order={order} setOrder={setOrder} />
-                <span role="columnheader" title="Words, log scale">Length</span>
-                <span role="columnheader">Outcome</span>
-                <span role="columnheader" title="Each tick is a retrieved passage, from the start (left) to the end (right) of the text">Where it matches</span>
-              </div>
-              <ul className="case-rows">
-                {shown.map((c) => (
-                  <CaseRow key={c.doc_id} c={c} on={focus?.doc_id === c.doc_id} focusId={focus?.evidence_id}
-                    color={colorFor(c)} weight={authorityOf(c, province)} setFocusId={setFocusId} bands={bands}
-                    positions={passagePositions(c, passages)} />
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
-          question={run.query?.reformulated || run.question} runDocs={new Set(cases.map((c) => c.doc_id))}
-          passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
-          links={links} colorFor={colorFor} onOpenCase={openCase} jump={jump} onBack={backToList}
-          hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})} />
-      </div>
-    </>
-  );
-}
-
-function SortHead({ id, label, order, setOrder }) {
-  const on = order === id;
-  return (
-    <button type="button" role="columnheader" aria-sort={on ? "descending" : "none"}
-      className={`sort-head ${on ? "on" : ""}`} onClick={() => setOrder(id)}>
-      {label}{on && <span aria-hidden="true"> ↓</span>}
-    </button>
-  );
-}
-
-// One table row: relevance (number + bar), case (name + citation), court and level,
-// year, length (words + log-scale mini bar, P1), outcome chip, where the passages sit in
-// the text (P2).  The open row lists its passages.
-function CaseRow({ c, on, focusId, color, weight, setFocusId, bands, positions }) {
-  const words = c.card?.word_count;
-  const isCase = c.doc_type === "case";
-  const oldLaw = oldLawOf(c);
-  const level = isCase && c.court_level && c.court_level !== "unknown" ? LEVEL[c.court_level] : null;
-  return (
-    <li className={`${on ? "open" : ""} ${c.band === "weak" ? "weak" : ""}`}>
-      <button type="button" className="case-row" role="row" aria-expanded={on} onClick={() => setFocusId(c.evidence_ids[0])}>
-        <span className="case-rel" role="cell" title="Relevance: the score of this case's best passage (0 to 1)">
-          {c.relevance != null ? (
-            <>
-              <span className="mono">{c.relevance.toFixed(2)}</span>
-              <span className={`rel-bar band-${c.band || "none"}`}><i style={{ width: `${Math.round(c.relevance * 100)}%` }} /></span>
-            </>
-          ) : <span className="muted">n/a</span>}
-        </span>
-        <span className="case-name" role="cell">
-          <span className="case-title">
-            <i className="dot big" style={{ background: color }} />
-            <span className="wrap-any">{c.case_name || c.citation}</span>
-          </span>
-          <span className="case-sub">
-            <span className="mono small muted wrap-any">{isCase ? c.citation : `Statute ${c.citation || ""}`.trim()}</span>
-            <span className={`weight w-${weight.key}`} title={weight.note}>{weight.label}</span>
-            {oldLaw && <span className="weight w-old" title={`The ${oldLaw.now} replaced the ${oldLaw.name} in ${oldLaw.since}`}>Older law</span>}
-          </span>
-        </span>
-        <span className="case-court" role="cell">
-          <span className="mono wrap-any" title={courtOrPlace(c)}>{c.court_abbrev || c.court || "n/a"}</span>
-          {level && <span className="small muted wrap-any">{level}</span>}
-        </span>
-        <span className="mono" role="cell">{c.year || ""}</span>
-        <span className="case-len" role="cell" title={words ? `${words.toLocaleString()} words` : undefined}>
-          {words ? (
-            <>
-              <span className="mono small">{shortCount(words)}</span>
-              <span className="len-bar"><i style={{ width: `${Math.max(4, lengthPos(words) * 100)}%` }} /></span>
-            </>
-          ) : null}
-        </span>
-        <span className="case-outcome" role="cell">{c.outcome && <OutcomeChip outcome={c.outcome} compact />}</span>
-        <span className="case-where" role="cell">
-          {positions.length ? <MatchPositions positions={positions} bands={bands} />
-            : <span className="mono small muted">{c.evidence_ids.length} {c.evidence_ids.length === 1 ? "passage" : "passages"}</span>}
-        </span>
-      </button>
-      {on && c.evidence_ids.length > 1 && (
-        <div className="ev-chips" role="group" aria-label="Passages in this document">
-          {c.evidence_ids.map((id) => (
-            <button key={id} type="button" className={`ev ${id === focusId ? "on" : ""}`} aria-pressed={id === focusId}
-              onClick={() => setFocusId(id)}>
-              {id}
-            </button>
-          ))}
+    <div className="sources">
+      <div className="src-top">
+        <div className="hub-head">
+          <h1><b className="disp h-xl">{shown.length}</b> {shown.length < cases.length ? `of ${cases.length} sources` : `source${cases.length === 1 ? "" : "s"}`}</h1>
+          <Legend items={[
+            ...colorLegend(cases, by, opts).map((l) => ({ ...l, mark: "swatch" })),
+            { label: "Case" },
+            cases.some((c) => c.doc_type === "statute") && { label: "Law", mark: "law" },
+          ]} />
         </div>
-      )}
-    </li>
+        <FilterBar filter={filter} onFilter={setFilter} cases={cases} more={MORE.filter((k) => k !== "outcome" || outcomes)}
+          province={province} provinceLabel={provinceLabel} colorBy={by} onColorBy={outcomes ? setColorBy : null} />
+      </div>
+      <section className="src-list" ref={listRef} aria-label="Sources">
+        <Segmented label="Sort by" options={ORDER} value={order} onChange={setOrder} />
+        {shown.length === 0 ? (
+          <p>No source has all of these. <button type="button" className="link" onClick={() => setFilter({})}>Clear the filters</button></p>
+        ) : (
+          <ul className="rows">
+            {shown.map((c, i) => (
+              <li key={c.doc_id}>
+                {i === firstWeak && <p className="lbl src-weak">Weaker matches</p>}
+                <SourceRow c={c} on={focus?.doc_id === c.doc_id} color={colorFor(c)} onOpen={() => openCase(c)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
+        question={run.query?.reformulated || run.question} cases={cases}
+        passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
+        links={citationLinks(cases)} colorFor={colorFor} onOpenCase={openCase} onPassage={setFocusId} jump={jump} onBack={backToList}
+        hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})}
+        isKept={isKept} onKeep={onKeep} />
+    </div>
+  );
+}
+
+function SourceRow({ c, on, color, onOpen }) {
+  const isLaw = c.doc_type === "statute";
+  return (
+    <button type="button" className={`rowlink ${on ? "on" : ""}`} aria-current={on || undefined} onClick={onOpen}>
+      <i className={`dot big ${isLaw ? "sq" : ""}`} style={{ background: color }} />
+      <span className="row-text">
+        <b>{c.case_name || c.citation}</b>
+        <span className="muted">{[isLaw ? "Law" : courtOrPlace(c), c.year].filter(Boolean).join(", ")}</span>
+        {c.relevance != null && (
+          <span className="rel-bar" title={`Match ${c.relevance.toFixed(2)} out of 1`}>
+            <i style={{ width: `${Math.max(2, Math.round(c.relevance * 100))}%`, background: color }} />
+          </span>
+        )}
+      </span>
+    </button>
   );
 }

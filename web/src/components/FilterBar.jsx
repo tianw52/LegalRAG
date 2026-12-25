@@ -1,5 +1,7 @@
-// Active filters as removable chips, "Clear all", and the optional "Colour by" switch.
-// Shared by Sources, Outcomes and Timeline; the filter itself lives in run.filter.
+// Filters as dropdowns, any other active filter as a removable chip, "Clear all", and the
+// optional "Colour by" switch.  `more`: facets behind "More filters".
+// The filter itself lives in run.filter, shared with the Case Hub.
+import { useState } from "react";
 import { FACET_TITLE, facetCounts, facetLabel } from "../lib/cases.js";
 import FilterPick from "./FilterPick.jsx";
 import { Segmented } from "./primitives.jsx";
@@ -10,18 +12,21 @@ const COLOR_BY = [
   { value: "outcome", label: "Outcome" },
 ];
 
-export default function FilterBar({ filter, onFilter, cases, listed, province, provinceLabel, colorBy, onColorBy }) {
+export default function FilterBar({ filter, onFilter, cases, more = [], province, provinceLabel, colorBy, onColorBy }) {
+  const [open, setOpen] = useState(() => more.some((k) => filter?.[k] != null));
   const active = Object.entries(filter || {}).filter(([, v]) => v != null);
-  const controls = cases ? PICKS : listed;
-  const chips = controls ? active.filter(([k]) => !controls.includes(k)) : active;
-  if (!controls && !active.length && !onColorBy) return null;
+  const picks = open ? [...PICKS, ...more] : PICKS;
+  const chips = active.filter(([k]) => !picks.includes(k));
   const set = (k, v) => onFilter({ ...filter, [k]: v });
   return (
     <div className="filter-bar">
-      {cases && PICKS.map((k) => (
+      {picks.map((k) => (
         <FilterPick key={k} title={FACET_TITLE[k]} items={facetCounts(cases, k, filter, { province, provinceLabel })}
           selected={filter[k] ?? null} onSelect={(v) => set(k, v)} />
       ))}
+      {more.length > 0 && (
+        <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Fewer filters" : "More filters"}</button>
+      )}
       {chips.length > 0 && (
         <div className="filter-chips" aria-label="Active filters">
           {chips.map(([k, v]) => (
@@ -34,9 +39,7 @@ export default function FilterBar({ filter, onFilter, cases, listed, province, p
           ))}
         </div>
       )}
-      {(controls || active.length > 1) && (
-        <button type="button" className="link small" disabled={!active.length} onClick={() => onFilter({})}>Clear all</button>
-      )}
+      {active.length > 0 && <button type="button" className="link" onClick={() => onFilter({})}>Clear all</button>}
       {onColorBy && (
         <div className="filter-colorby">
           <span className="lbl">Colour by</span>

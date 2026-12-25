@@ -1,49 +1,46 @@
 import { useEffect, useMemo, useState } from "react";
+import AskRail from "../components/AskRail.jsx";
 import ChatPanel from "../components/ChatPanel.jsx";
+import QuestionStrip from "../components/QuestionStrip.jsx";
 import TabBoundary from "../components/TabBoundary.jsx";
+import TabNav from "../components/TabNav.jsx";
 import TracePanel from "../components/TracePanel.jsx";
-import ChatViewsTab from "../tabs/ChatViewsTab.jsx";
+import ViewDialog from "../components/ViewDialog.jsx";
+import { isKept, toggleKept } from "../lib/board.js";
 import { coverageNote } from "../lib/coverage.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
-import { TAB_LABEL, TABS } from "../lib/tabs.js";
-import OverviewTab from "../tabs/OverviewTab.jsx";
-import RelationsTab from "../tabs/RelationsTab.jsx";
-import OutcomesTab from "../tabs/OutcomesTab.jsx";
-import ProfileTab from "../tabs/ProfileTab.jsx";
-import SourcesTab from "../tabs/SourcesTab.jsx";
-import TimelineTab from "../tabs/TimelineTab.jsx";
-import WhatIfTab from "../tabs/WhatIfTab.jsx";
-import CaseMapTab from "../tabs/CaseMapTab.jsx";
+import { TAB_LABEL, tabId } from "../lib/tabs.js";
+import { whereOf } from "../lib/where.js";
+import BoardTab from "../tabs/BoardTab.jsx";
 import CorpusMapTab from "../tabs/CorpusMapTab.jsx";
-import WhatIfTableTab from "../tabs/WhatIfTableTab.jsx";
+import FactsPage from "../tabs/FactsPage.jsx";
+import HubTab from "../tabs/HubTab.jsx";
+import OverviewTab from "../tabs/OverviewTab.jsx";
+import SourcesTab from "../tabs/SourcesTab.jsx";
 
 const CHAT_OVER_PAGE = 960;
 
 // Ask-panel suggestions per tab; `sel` = what is selected there, {item, detail?} or undefined
 const SUGGESTIONS = {
   overview: () => ["Explain the summary simply", "What is still unclear?"],
-  whatif: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
-  whatiftable: (sel) => SUGGESTIONS.whatif(sel),
-  profile: () => ["Which statutes matter most here?", "Which case do the others rely on?"],
-  outcomes: (sel) => (sel ? ["What do these cases have in common?", "Why did the courts decide this way?"] : ["How did the courts usually decide?", "Which outcomes favour the person who brought the case?"]),
-  sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
-  timeline: (sel) => ["How has the law changed over time?", sel?.detail ? `Summarise the ${sel.detail} decision` : "Which decision is most recent?"],
-  relations: () => ["Explain this in plain words", "Walk me through it step by step"],
-  place: () => ["Which courts decided these cases?", "Do decisions from other provinces count here?"],
+  facts: (sel) => (sel ? ["What if this is not true?", "Which sources discuss this?"] : ["Which facts matter most?", "What facts are missing?"]),
   map: () => ["Which courts decided these cases?", "Compare the top 3 cases"],
-  chat: () => ["Explain this graph simply", "Compare the top 3 cases"],
+  sources: (sel) => ["Summarise this document", sel?.detail ? `Explain passage ${sel.detail}` : "Which source is most relevant?"],
+  hub: () => ["Chart the outcomes by court", "What do these cases have in common?"],
+  board: () => ["Chart the cases by court", "Compare the top 3 cases"],
 };
 
 // One exploration, split into tabs.  Every tab reads the same run state
 // (lib/exploration.js); "source" links jump to the Sources tab's reader.
-// The Ask panel (chat) sits beside every tab and follows what you look at.
-export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, onExplore, updateRun }) {
-  const tab = TAB_LABEL[nav.tab] ? nav.tab : "overview";
+// The Ask panel (chat) opens beside every tab and follows what you look at.
+export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, onExplore, onChangeSearch, updateRun }) {
+  const tab = tabId(nav.tab);
   const focusId = nav.focusId || null; // evidence id shown in the Sources reader
   const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
   const [showTrace, setShowTrace] = useState(false);
-  const [chatOpen, setChatOpen] = useState(() => typeof window === "undefined" || window.innerWidth > CHAT_OVER_PAGE);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [enlarged, setEnlarged] = useState(null); // view_id of a chart opened from the chat or the board
   const [focusAsk, setFocusAsk] = useState(0);
   const [now, setNow] = useState(Date.now());
 
@@ -62,7 +59,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
   const provinceLabel = options.provinces.find((p) => p.code === province)?.label || null;
 
   function openTab(id, extra = {}) {
-    go({ ...nav, jump: 0, ...extra, tab: id }, { replace: id === tab });
+    go({ page: nav.page, runId: nav.runId, focusId, jump: 0, ...extra, tab: id }, { replace: id === tab });
     window.scrollTo({ top: 0 });
   }
   const readSource = (id) => ({ focusId: id, jump: (nav.jump || 0) + 1 });
@@ -76,16 +73,13 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
   const focus = evidenceById[focusId] || run.evidence.find((e) => e.kind === "passage");
   const sel = tab === "sources" && focus ? { item: focus.case_name || focus.citation, detail: focus.evidence_id } : selections[tab];
   // Shown in the Ask panel and sent to the server (chat.py finds evidence ids like "e2" in it).
-  const looking = sel ? `${sel.item}${sel.detail ? ` (${sel.detail})` : ""}` : tab === "overview" ? "your question" : "the whole tab";
+  const looking = sel ? `${sel.item}${sel.detail ? ` (${sel.detail})` : ""}` : tab === "overview" ? "your question" : "the whole page";
   const context = `${TAB_LABEL[tab]}: ${looking}`.slice(0, 300); // ChatRequest.context max length
-  const chatMsgs = run.chat.threads.flatMap((t) => t.msgs);
-  const asked = chatMsgs.filter((m) => m.role === "user").length;
-  const answered = chatMsgs.filter((m) => m.role === "assistant" && !m.pending).length;
+  const answered = run.chat.threads.flatMap((t) => t.msgs).filter((m) => m.role === "assistant" && !m.pending).length;
   const [seen, setSeen] = useState(answered);
   useEffect(() => {
     if (chatOpen) setSeen(answered);
   }, [chatOpen, answered]);
-  const newReply = !chatOpen && answered > seen;
 
   const askNow = () => {
     setChatOpen(true);
@@ -95,45 +89,19 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
     if (window.innerWidth <= CHAT_OVER_PAGE) setChatOpen(false);
     show(id);
   };
-
-  const tabs = (
-    <nav className="tabs" aria-label="Exploration views">
-      {TABS.map((t) => {
-        const ready = progress.ready[t.id];
-        return (
-          <button
-            key={t.id}
-            type="button"
-            className={`tab ${tab === t.id ? "on" : ""}`}
-            aria-current={tab === t.id ? "page" : undefined}
-            disabled={!ready}
-            title={ready ? undefined : t.id === "chat" && run.done ? "Empty until you ask the chat for a chart or a map" : "Still building…"}
-            onClick={() => openTab(t.id)}
-          >
-            {t.label}
-          </button>
-        );
-      })}
-    </nav>
-  );
-  const askButton = (
-    <button type="button" className={`pill ask-btn ${chatOpen ? "on" : ""}`} aria-expanded={chatOpen} onClick={() => setChatOpen((o) => !o)}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-        <path d="M4 5h16v11H9l-5 4z" />
-      </svg>
-      Ask{asked > 0 && <span className="mono small">{asked}</span>}
-      {newReply && <><i className="ask-dot" aria-hidden="true" /><span className="sr-only">New reply</span></>}
-    </button>
-  );
+  const where = whereOf(run);
 
   const shared = {
-    run, province, provinceLabel, progress, openEvidence, onExplore, onLook, chatOpen,
+    run, province, provinceLabel, progress, openEvidence, onExplore, onLook, chatOpen, nav,
+    onAsk: askNow,
+    onEnlarge: setEnlarged,
+    isKept: (item) => isKept(run, item),
+    onKeep: (item) => updateRun((r) => toggleKept(r, item)),
     coverage: coverageNote(province, options.documents),
     setTab: openTab,
-    onTrace: run.traceId ? () => setShowTrace(true) : null,
     setAnswer: (factId, value) => updateRun((r) => ({ ...r, answers: { ...r.answers, [factId]: value } })),
-    canWiden: !!userProvince,
-    // Case filters and colours shared by Sources, Case profile, Outcomes and Timeline (lib/cases.js)
+    updateRun,
+    // Case filters and colours shared by Sources, Similar cases and Case Hub (lib/cases.js)
     filter: run.filter || {},
     setFilter: (f) => updateRun((r) => ({ ...r, filter: Object.fromEntries(Object.entries(f).filter(([, v]) => v != null)) })),
     colorBy: run.colorBy || "jurisdiction",
@@ -142,39 +110,36 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
 
   return (
     <div className="page">
-      {renderHeader(tabs, askButton)}
-      {!run.done && (
-        <div className="progress run-progress" role="progressbar" aria-label="Exploration progress" aria-valuenow={progress.pct} aria-valuemin={0} aria-valuemax={100}>
+      {renderHeader(<TabNav tab={tab} ready={progress.ready} badge={run.board?.length || 0} onOpen={openTab} />)}
+      {!run.done && (tab !== "overview" || run.plan) && (
+        <div className="progress run-progress" role="progressbar" aria-label="Search progress" aria-valuenow={progress.pct} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${progress.pct}%` }} />
         </div>
       )}
       <div className="explore-body">
         <div className="explore-main">
+          <QuestionStrip run={run} progress={progress} onChange={() => onChangeSearch(run.question, where)}
+            onWiden={() => onExplore(run.question, { ...where, province: "all" })}
+            onRunLive={() => onExplore(run.question, where)}
+            onTrace={run.traceId ? () => setShowTrace(true) : null} />
           {run.errors.length > 0 && (
             <div className="band-errors">
-              {run.errors.map((e, i) => (
-                <p key={i} className="error small">{e}</p>
-              ))}
+              {run.errors.map((e, i) => <p key={i} className="error">{e}</p>)}
             </div>
           )}
           <main>
             <TabBoundary key={tab}>
-              {tab === "overview" && <OverviewTab {...shared} onAsk={askNow} />}
-              {tab === "whatif" && <WhatIfTab {...shared} />}
-              {tab === "whatiftable" && <WhatIfTableTab {...shared} />}
+              {tab === "overview" && <OverviewTab {...shared} />}
+              {tab === "facts" && <FactsPage {...shared} />}
+              {tab === "map" && <CorpusMapTab {...shared} />}
               {tab === "sources" && <SourcesTab {...shared} focusId={focus?.evidence_id} jump={nav.jump || 0}
                 setFocusId={(id) => go({ ...nav, ...readSource(id) }, { replace: true })} />}
-              {tab === "profile" && <ProfileTab {...shared} />}
-              {tab === "outcomes" && <OutcomesTab {...shared} onAsk={askNow} />}
-              {tab === "timeline" && <TimelineTab {...shared} />}
-              {tab === "relations" && <RelationsTab {...shared} />}
-              {tab === "place" && <CaseMapTab {...shared} />}
-              {tab === "map" && <CorpusMapTab {...shared} />}
-              {tab === "chat" && <ChatViewsTab {...shared} focusView={nav.chatView} setFocusView={(id) => go({ ...nav, chatView: id }, { replace: true })} />}
+              {tab === "hub" && <HubTab {...shared} />}
+              {tab === "board" && <BoardTab {...shared} />}
             </TabBoundary>
           </main>
-          <footer className="footer lbl">Organises retrieved legal sources for exploration. Not legal advice.</footer>
         </div>
+        {!chatOpen && <AskRail tab={tab} news={answered > seen} onOpen={askNow} />}
         <ChatPanel
           run={run}
           sources={evidenceById}
@@ -185,12 +150,18 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
           updateRun={updateRun}
           open={chatOpen}
           focusAsk={focusAsk}
+          isKept={shared.isKept}
+          onKeep={shared.onKeep}
+          onEnlarge={setEnlarged}
           onOpenEvidence={(id) => evidenceById[id] && fromChat(openEvidence)(id)}
-          onGoTab={fromChat((id) => openTab(id))}
-          onOpenView={fromChat((id) => openTab("chat", { chatView: id }))}
+          onGoTab={fromChat((id) => openTab(tabId(id)))}
           onClose={() => setChatOpen(false)}
         />
       </div>
+      {enlarged && run.views[enlarged] && (
+        <ViewDialog view={run.views[enlarged]} evidenceById={evidenceById} isKept={shared.isKept} onKeep={shared.onKeep}
+          onOpenEvidence={(id) => { setEnlarged(null); openEvidence(id); }} onClose={() => setEnlarged(null)} />
+      )}
       {showTrace && run.traceId && (
         <TracePanel traceId={run.traceId} live={!run.done} onClose={() => setShowTrace(false)} />
       )}

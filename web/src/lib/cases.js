@@ -1,5 +1,5 @@
 // The cases of one run, their facets, filters and colours.  Pure functions,
-// no React; shared by Sources, Outcomes, Overview and Timeline.
+// no React; shared by Overview, Similar cases, Sources, Case Hub and My board.
 //
 // Data: the server's case_landscape view (legalrag/explore/views.py).  Each
 // document carries relevance (best passage score), band (strong / related /
@@ -8,9 +8,7 @@
 // runCases() fills safe defaults so every tab still renders.
 //
 // Filters are one value per facet: {jurisdiction: "local", court_level: "appeal", …}.
-// Three filters come from Case profile and Timeline charts rather than the facet lists:
-// statute (a statute key, "Human Rights Code|ON"), parties ("government|individual",
-// first-named v. second-named party type) and years ("1990-2005", inclusive).
+// The statute filter ("Human Rights Code|ON") comes from the Case Hub's "Laws in common".
 // Design: docs/case_views_implementation.md §5–§7.
 import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER, groupLabel, jurisdictionGroup, placeName } from "./jurisdiction.js";
 import { WEIGHTS, WEIGHT_LABEL, authorityOf } from "./authority.js";
@@ -35,9 +33,9 @@ export const OUTCOME_GROUPS = [
 // Who the result favours, relative to the side that brought the case.  The only outcome colours
 // (theme.css --won-*); fg = count text on the colour (ink ≥ 4.5:1 on teal and amber, white on purple).
 export const SUCCEEDED = [
-  { key: "brought", label: "Side that brought the case", color: "var(--won-brought)" },
-  { key: "answered", label: "Side that answered it", color: "var(--won-answered)" },
-  { key: "partly", label: "Partly both", color: "var(--won-partly)", fg: "var(--white)" },
+  { key: "brought", label: "Won by the side that brought it", color: "var(--won-brought)" },
+  { key: "answered", label: "Won by the other side", color: "var(--won-answered)" },
+  { key: "partly", label: "Partly won", color: "var(--won-partly)", fg: "var(--white)" },
   { key: "unclear", label: "Unclear", color: "var(--won-unclear)" },
 ];
 
@@ -49,14 +47,6 @@ export const COURT_LEVELS = [
   { key: "tribunal", label: "Tribunals", chart: "#CC79A7" },
   { key: "other", label: "Other", chart: "#77766F" },
   { key: "unknown", label: "Unknown", chart: "#CFCEC7" },
-];
-
-// Party types of the case name (legalrag/ingestion/case_cards.py party_type), grid order.
-export const PARTY_TYPES = [
-  { key: "individual", label: "Individual" },
-  { key: "government", label: "Government" },
-  { key: "organization", label: "Organization" },
-  { key: "anonymized", label: "Name withheld" },
 ];
 
 export const DOC_TYPES = [
@@ -89,23 +79,43 @@ const FACETS = {
   jurisdiction: (c, province) => jurisdictionGroup(c.jurisdiction, province),
   court_level: (c) => c.court_level,
   outcome: (c) => c.outcome?.group || null,
-  succeeded: (c) => outcomeSegment(c), // who succeeded, or "unknown" when the outcome wasn't extracted
+  succeeded: (c) => (c.doc_type === "statute" ? "none" : outcomeSegment(c)), // who succeeded, or "unknown" when the outcome wasn't extracted
   band: (c) => c.band,
   doc_type: (c) => c.doc_type,
   weight: (c, province) => authorityOf(c, province).key,
-  decade: (c) => (c.year ? Math.floor(c.year / 10) * 10 : null),
-  parties: (c) => partyPair(c),
   self_rep: (c) => (c.card?.self_represented ? "yes" : null),
+  court: (c) => (c.doc_type === "statute" ? LAW : c.court || c.court_abbrev || "Court not identified"),
+  place: (c, province) => `${jurisdictionGroup(c.jurisdiction, province)}|${standsIn(c)}`,
+  length: (c) => (c.card?.word_count ? LENGTHS.find((l) => c.card.word_count < l.below).key : null),
 };
 
-// Filters that aren't "facet value equals": a case names many statutes; years is a range.
+const LAW = "law";
+export const LENGTHS = [
+  { key: "short", label: "Under 5,000 words", below: 5000 },
+  { key: "medium", label: "5,000 to 10,000", below: 10000 },
+  { key: "long", label: "10,000 to 25,000", below: 25000 },
+  { key: "longest", label: "Over 25,000", below: Infinity },
+];
+
+// Where a document stands on a map: a federal case in the province it came from, when known.
+export function standsIn(c) {
+  return (c.jurisdiction === "federal" && c.card?.origin) || c.jurisdiction || "unknown";
+}
+
+function placeLabel(value) {
+  const [group, code] = value.split("|");
+  if (group !== "federal") return placeName(code) || GROUP_LABEL.unknown;
+  return code === "federal" ? GROUP_LABEL.federal : `${GROUP_LABEL.federal}, from ${placeName(code)}`;
+}
+
+// Filters that aren't "facet value equals": a case names many statutes, a span holds many years.
 const MATCH = {
   statute: (c, v) => statutesOf(c).some((s) => s.key === v),
-  years: (c, v) => {
-    const [from, to] = String(v).split("-").map(Number);
-    return c.year != null && c.year >= from && c.year <= to;
-  },
+  years: (c, v) => { const [from, to] = yearsOf(v); return c.year >= from && c.year <= to; },
 };
+
+// A span of years as a filter value: "2000|2004".
+export const yearsOf = (value) => String(value).split("|").map(Number);
 
 export function facetValue(c, key, province) {
   return FACETS[key] ? FACETS[key](c, province) : null;
@@ -115,12 +125,6 @@ export function facetValue(c, key, province) {
 // plain names (the top 5); they become their own key.
 export function statutesOf(c) {
   return (c.card?.statutes || []).map((s) => (typeof s === "string" ? { key: s, label: s } : s));
-}
-
-// "government|individual": first-named v. second-named party type; null without a "v.".
-export function partyPair(c) {
-  const p = c.card?.parties;
-  return p?.first?.type && p?.second?.type ? `${p.first.type}|${p.second.type}` : null;
 }
 
 // Display name of a statute key, same rule as case_cards.py statute_label().
@@ -135,15 +139,16 @@ export function facetLabel(key, value, provinceLabel) {
     jurisdiction: (v) => groupLabel(v, provinceLabel) || GROUP_LABEL[v],
     court_level: (v) => labelOf(COURT_LEVELS)[v],
     outcome: (v) => labelOf(OUTCOME_GROUPS)[v],
-    succeeded: (v) => labelOf(OUTCOME_SEGMENTS)[v],
+    succeeded: (v) => (v === "none" ? "No outcome (law)" : labelOf(OUTCOME_SEGMENTS)[v]),
+    court: (v) => (v === LAW ? "No court (law)" : v),
+    place: placeLabel,
+    length: (v) => labelOf(LENGTHS)[v],
     band: (v) => labelOf(BANDS)[v],
     doc_type: (v) => labelOf(DOC_TYPES)[v],
     weight: (v) => WEIGHT_LABEL[v],
     self_rep: () => "Someone had no lawyer",
-    decade: (v) => `${v}s`,
+    years: (v) => [...new Set(yearsOf(v))].join(" to "),
     statute: statuteLabel,
-    parties: (v) => String(v).split("|").map((t) => labelOf(PARTY_TYPES)[t] || t).join(" v. "),
-    years: (v) => String(v).replace("-", " to "),
   };
   return labels[key]?.(value) ?? String(value);
 }
@@ -152,15 +157,16 @@ export const FACET_TITLE = {
   jurisdiction: "Jurisdiction",
   court_level: "Court level",
   outcome: "Outcome",
-  succeeded: "Who succeeded",
+  succeeded: "Outcome",
   band: "Relevance",
   doc_type: "Type",
   weight: "Weight in court",
   self_rep: "Without a lawyer",
-  decade: "Decade",
+  years: "Year",
   statute: "Statute",
-  parties: "Parties",
-  years: "Years",
+  court: "Court",
+  place: "Jurisdiction",
+  length: "Length",
 };
 
 // Cases matching every active filter; `skip` ignores one facet (so its own counts stay visible).
@@ -180,7 +186,8 @@ export function facetCounts(cases, key, filter = {}, { province, provinceLabel }
     jurisdiction: GROUP_ORDER,
     court_level: COURT_LEVELS.map((x) => x.key),
     outcome: OUTCOME_GROUPS.map((x) => x.key),
-    succeeded: OUTCOME_SEGMENTS.map((x) => x.key),
+    succeeded: [...OUTCOME_SEGMENTS.map((x) => x.key), "none"],
+    length: LENGTHS.map((x) => x.key),
     band: BANDS.map((x) => x.key),
     doc_type: DOC_TYPES.map((x) => x.key),
     weight: WEIGHTS.map((x) => x.key),
@@ -193,17 +200,6 @@ export function facetCounts(cases, key, filter = {}, { province, provinceLabel }
       count: counts.get(v),
       color: key === "jurisdiction" ? GROUP_COLOR[v] : key === "succeeded" ? SEGMENT_COLOR()[v] : undefined,
     }));
-}
-
-// Map of key(c) → cases, in first-seen order.
-export function groupBy(cases, keyFn) {
-  const groups = new Map();
-  for (const c of cases) {
-    const k = keyFn(c);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(c);
-  }
-  return groups;
 }
 
 // Band of any score under the question's thresholds ({strong, related} from case_landscape);
@@ -261,19 +257,11 @@ export function outcomeLabel(outcome) {
   return outcome.ruling || labelOf(OUTCOME_GROUPS)[outcome.group] || "Outcome unknown";
 }
 
-// ── Outcomes tab ─────────────────────────────────────────────────────────────
-
-// Bar segments: who succeeded, plus cases whose outcome couldn't be extracted.
+// Who succeeded, plus cases whose outcome couldn't be extracted.
 export const OUTCOME_SEGMENTS = [
   ...SUCCEEDED,
   { key: "unknown", label: "Outcome unknown", color: "var(--tile-empty)" },
 ];
-
-const UNKNOWN_REASON = {
-  no_disposition: "no result stated in the text read",
-  quote_not_verified: "result quote not found in the text",
-  error: "extraction failed",
-};
 
 // Segment of one case (null for statutes and cases without outcome data).
 export function outcomeSegment(c) {
@@ -282,30 +270,3 @@ export function outcomeSegment(c) {
 }
 
 const SEGMENT_COLOR = () => Object.fromEntries(OUTCOME_SEGMENTS.map((s) => [s.key, s.color]));
-
-// Filter that selects one segment of one row: {[split]: rowValue, succeeded: segment}.
-export function segmentFilter(split, rowValue, segment) {
-  return { [split]: rowValue, succeeded: segment };
-}
-
-// Rows of the "Outcome by" chart: one per value of `split` (an outcome group, court
-// level, jurisdiction group or decade), each with its segment counts.  Only cases with
-// outcome data count; rows in display order.  [{value, label, n, segments: [{key, label,
-// color, value, title}]}]
-export function outcomeRows(cases, split, { province, provinceLabel } = {}) {
-  const withOutcome = cases.filter((c) => outcomeSegment(c));
-  const rows = facetCounts(withOutcome, split, {}, { province, provinceLabel });
-  return rows.map((r) => {
-    const inRow = withOutcome.filter((c) => facetValue(c, split, province) === r.value);
-    const segments = OUTCOME_SEGMENTS.map((s) => {
-      const of = inRow.filter((c) => outcomeSegment(c) === s.key);
-      let title = `${s.label}: ${of.length}`;
-      if (s.key === "unknown" && of.length) {
-        const reasons = groupBy(of, (c) => c.outcome.unknown_reason || "error");
-        title += ` (${[...reasons].map(([k, v]) => `${v.length} ${UNKNOWN_REASON[k] || k}`).join(", ")})`;
-      }
-      return { key: s.key, label: s.label, color: s.color, fg: s.fg, value: of.length, title };
-    });
-    return { value: r.value, label: r.label, n: inRow.length, segments };
-  });
-}

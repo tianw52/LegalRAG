@@ -124,7 +124,8 @@ snapshot. The API recreates it on startup.
 ## Step 5 — Case cards (`canlegal-cases`)
 
 Deterministic per-document facts for the case views: court level, word count, parties,
-labelled header fields, cited cases and statutes, evidence-term counts, a disposition hint.
+labelled header fields, the province a federal case came from, cited cases and statutes,
+evidence-term counts, a disposition hint.
 There is no LLM and no embedding; it takes about 10 s on any machine
 (`legalrag/ingestion/case_cards.py`, `scripts/build_case_cards.py`). It lives in its own small
 index, so restoring it never touches `canlegal-qwen3`.
@@ -137,6 +138,8 @@ curl -X POST "localhost:9200/_snapshot/canlegal/canlegal-cases-v3/_restore?wait_
      -H 'Content-Type: application/json' -d '{"indices":"canlegal-cases","include_global_state":false}'
 ```
 **Verify:** `curl localhost:9200/canlegal-cases/_count` reports `"count":1117`.
+
+`canlegal-cases-v3` predates `origin` (card version 4): rebuild to get it.
 
 **Or rebuild** it (downloads `documents.json` into `data/CanLegalRAGBench/` if missing):
 ```bash

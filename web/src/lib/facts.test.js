@@ -1,22 +1,25 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { offLabel, runFacts } from "./facts.js";
+import { test } from "node:test";
+import { factState, openFacts, runFacts } from "./facts.js";
 
-test("facts read without inline source ids", () => {
-  const fact = { id: "f1", text: "You quit.", status: "stated", why_it_matters: "Courts ask why [e1], [e2]. It decides the case [e1, e3].",
-    if_changed: "As seen in [e1], the claim fails.", evidence_ids: ["e1"] };
-  const [f] = runFacts({ evidence: [{ evidence_id: "e1", case_name: "Smith v Jones" }], views: { fact_toggle: { spec: { facts: [fact] } } } });
-  assert.equal(f.why_it_matters, "Courts ask why. It decides the case.");
-  assert.equal(f.if_changed, "As seen in Smith v Jones, the claim fails.");
-  assert.deepEqual([f.id, f.text, f.evidence_ids], ["f1", "You quit.", ["e1"]]);
-  assert.deepEqual(runFacts(undefined), []);
+const fact = (id, status) => ({ id, status, text: id });
+
+test("a fact is what the user says, else what the question says, else assumed or open", () => {
+  assert.deepEqual(factState(fact("a", "stated")), { value: "yes", from: "said", text: "You said yes" });
+  assert.deepEqual(factState(fact("a", "assumed")), { value: "yes", from: "assumed", text: "Assumed yes" });
+  assert.equal(factState(fact("a", "unknown")).text, "Not sure");
+  assert.equal(factState(fact("a", "assumed"), { a: "no" }).text, "You said no");
+  assert.equal(factState(fact("a", "stated"), { a: "unsure" }).from, "unsure");
 });
 
-test("the count of facts that are off says why they are off", () => {
-  const facts = [{ id: "a", status: "stated" }, { id: "b", status: "unknown" }, { id: "c", status: "unknown" }];
-  assert.equal(offLabel(facts, {}), "you did not mention");
-  assert.equal(offLabel(facts, { b: "unsure" }), "you did not mention");
-  assert.equal(offLabel(facts, { a: "no" }), "not true or not mentioned");
-  assert.equal(offLabel(facts, { a: "no", b: "yes", c: "yes" }), "you marked as not true");
-  assert.equal(offLabel(facts, { b: "yes", c: "yes" }), "not true or not mentioned");
+test("facts the question never mentions are asked before assumed ones", () => {
+  const facts = [fact("a", "stated"), fact("b", "assumed"), fact("c", "unknown"), fact("d", "unknown")];
+  assert.deepEqual(openFacts(facts, { d: "yes" }).map((f) => f.id), ["c", "b"]);
+});
+
+test("passage ids are taken out of the fact text", () => {
+  const run = { evidence: [{ evidence_id: "e1", case_name: "R v A" }],
+    views: { fact_toggle: { spec: { facts: [{ id: "f1", text: "It was locked [e1].", why_it_matters: "", if_changed: "As in [e1]" }] } } } };
+  assert.equal(runFacts(run)[0].text, "It was locked.");
+  assert.equal(runFacts(run)[0].if_changed, "As in R v A");
 });

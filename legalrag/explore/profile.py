@@ -10,6 +10,7 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -56,6 +57,26 @@ def filter_province(code: str) -> str | None:
         if p["code"] == code:
             return None if p.get("all_of_canada") else code
     return None
+
+
+class Where(BaseModel):
+    """What one exploration searches, as chosen on the Home page.  Overrides the profile's province."""
+
+    province: str = ""                  # jurisdiction code; "" or "all" = all of Canada
+    federal: bool = True
+    doc_types: list[Literal["case", "statute"]] | None = Field(default=None, min_length=1)  # None = both
+
+    def profile(self, profile: UserProfile | None) -> UserProfile | None:
+        return profile.model_copy(update={"province": self.province}) if profile else None
+
+    def jurisdictions(self, always_include: list[str]) -> list[str] | None:
+        """Codes to search, or None for everything."""
+        province = filter_province(self.province)
+        if not province and self.federal:
+            return None
+        codes = [province] if province else [
+            p["code"] for p in profile_options()["provinces"] if not p.get("all_of_canada")]
+        return codes + [j for j in always_include if self.federal or j != "federal"]
 
 
 def validate_update(update: ProfileUpdate) -> None:

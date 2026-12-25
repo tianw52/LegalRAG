@@ -71,8 +71,8 @@ async function ndjson(path, body, onEvent, signal) {
 }
 
 // Exploration events (legalrag/explore/engine.py).
-export function exploreStream({ question, userId, scope }, onEvent, signal) {
-  return ndjson("/api/explore", { question, user_id: userId, scope }, onEvent, signal);
+export function exploreStream({ question, userId, where }, onEvent, signal) {
+  return ndjson("/api/explore", { question, user_id: userId, where }, onEvent, signal);
 }
 
 // Ask panel: action events, then {event: "delta", text} … {event: "done", answer, evidence_ids, removed, corrected}; full list in legalrag/explore/chat.py.

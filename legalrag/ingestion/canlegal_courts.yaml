@@ -138,6 +138,26 @@ reviewed_courts:
   ABGAA:   [2024 CANLII 68666, 2001 CARSWELLALTA 2596, 2022 CARSWELLALTA 3140]
   ALRB:    [2021 CARSWELLALTA 2357]   # appeal of employment standards orders
 
+# Province a federal case came from, read in the text where it is not stated in a fixed form
+# (the lower court of a Supreme Court case, else the place of hearing). Used by case cards
+# (case_cards.origin). Keep the codes quoted: YAML reads a bare ON as true.
+reviewed_origins:
+  "BC": [1999 CANLII 646, 1999 CANLII 652, 2016 SCC 13]
+  "AB": [2004 SCC 50, 2022 SCC 1, 2000 CANLII 15292]
+  "SK": [1989 CANLII 18, 2010 SCC 8, 2022 SCC 2]
+  "MB": [2021 SCC 33, 2023 SCC 27]
+  "ON":
+    - 1983 CANLII 51
+    - 1988 CANLII 52
+    - 1990 CANLII 56    # Toronto police and hotel; the court below is not named
+    - 1994 CANLII 39
+    - 2013 SCC 12
+    - 2008 TCC 272      # heard in Hamilton
+    - 2015 TCC 131      # heard in Ottawa
+    - "[1996] 2 FC 113" # heard at Toronto
+  "QC": ["RJR-MacDonald Inc v Canada (Attorney General), [1994] SCJ No 17", 2012 SCC 33, 2023 FC 908]
+  "NS": [1997 CANLII 374]
+
 # For rows still without a court, and statutes: first regex that matches
 # "<citation> <name>" wins.  Order matters (e.g. SOR/ before SO).
 # Prefix a pattern with (?i) for case-insensitive matching.

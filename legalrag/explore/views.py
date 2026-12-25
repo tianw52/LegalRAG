@@ -37,6 +37,7 @@ from legalrag.explore.schemas import (
     ADHOC_OUTPUTS,
     Evidence,
     ExplorationPlan,
+    FactLinksOutput,
     FactToggleOutput,
     LegalTestOutput,
     PlannedView,
@@ -312,6 +313,19 @@ async def _turn_reversed(test: LegalTestOutput, trace: Trace | None, label: str)
         return
     if turned:
         logger.info("Legal test: answers swapped for %s", ", ".join(turned))
+
+
+async def link_facts(test: View, facts: View, trace: Trace | None = None) -> View:
+    """The legal test with each question tied to the fact it asks about, so the page keeps one answer for both."""
+    cfg = load_prompt("explore_views")["legal_test_facts"]
+    out: FactLinksOutput = await run_agent(_agent(FactLinksOutput, cfg["system"]), cfg["user"].format(
+        questions="\n".join(f"{n['id']}: {n['label']}" for n in test.spec["items"] if n["node_type"] == "question"),
+        facts="\n".join(f"{f['id']}: {f['text']}" for f in facts.spec["facts"]),
+    ), trace, f"{test.view_id}:facts")
+    linked = test.model_copy(deep=True)
+    linked.audit["linked_facts"] = legal_test.link_facts(
+        linked.spec["items"], out.links, {f["id"] for f in facts.spec["facts"]})
+    return linked
 
 
 async def build_adhoc(

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bandOf, caseColor, colorLegend, facetCounts, outcomeRows, outcomeSegment, segmentFilter, facetLabel, filterCases, groupBy, courtOrPlace, hasOutcomes, outcomeLabel, runCases,
+  bandOf, caseColor, colorLegend, facetCounts, facetLabel, filterCases, courtOrPlace, hasOutcomes, outcomeLabel, runCases,
 } from "./cases.js";
 
 const doc = (id, extra = {}) => ({ doc_id: id, evidence_ids: ["e1"], jurisdiction: "BC", doc_type: "case", ...extra });
@@ -62,12 +62,6 @@ test("labels, colours and outcome text", () => {
   assert.equal(hasOutcomes(runCases(run([doc("x")]))), false);
 });
 
-test("groupBy keeps first-seen order", () => {
-  const g = groupBy(CASES, (c) => c.jurisdiction);
-  assert.deepEqual([...g.keys()], ["BC", "federal"]);
-  assert.deepEqual(g.get("federal").map((c) => c.doc_id), ["b", "s"]);
-});
-
 test("bandOf mirrors the server rule", () => {
   const bands = { strong: 0.7, related: 0.3 };
   assert.equal(bandOf(0.7, bands), "strong");
@@ -77,57 +71,17 @@ test("bandOf mirrors the server rule", () => {
   assert.equal(bandOf(0.9, null), null);
 });
 
-test("outcomeRows: one row per split value, segments by who succeeded, unknowns apart", () => {
-  const cases = runCases(run([
-    doc("a", { year: 2014, card: card("appeal", "earlier_decision_reviewed", "answered") }),
-    doc("b", { year: 2019, card: card("appeal", "earlier_decision_reviewed", "brought") }),
-    doc("c", { year: 2021, card: { court_level: "tribunal", outcome: { group: "unknown", succeeded: "unclear", unknown_reason: "no_disposition" } } }),
-    doc("s", { doc_type: "statute", year: 2001 }),
-    doc("x", { year: 2020 }), // old demo / no card: not counted
-  ]));
-  assert.equal(outcomeSegment(cases[2]), "unknown");
-  assert.equal(outcomeSegment(cases[3]), null);
-  const byLevel = outcomeRows(cases, "court_level");
-  assert.deepEqual(byLevel.map((r) => [r.value, r.n]), [["appeal", 2], ["tribunal", 1]]);
-  const seg = Object.fromEntries(byLevel[0].segments.map((x) => [x.key, x.value]));
-  assert.deepEqual(seg, { brought: 1, answered: 1, partly: 0, unclear: 0, unknown: 0 });
-  assert.match(byLevel[1].segments.find((x) => x.key === "unknown").title, /1 no result stated/);
-  assert.deepEqual(outcomeRows(cases, "decade").map((r) => r.label), ["2010s", "2020s"]);
-  assert.deepEqual(outcomeRows(cases, "outcome").map((r) => r.value), ["earlier_decision_reviewed", "unknown"]);
-  // a segment's filter selects exactly that segment's cases
-  const f = segmentFilter("court_level", "appeal", "brought");
-  assert.deepEqual(filterCases(cases, f).map((c) => c.doc_id), ["b"]);
-  assert.deepEqual(filterCases(cases, segmentFilter("decade", 2020, "unknown")).map((c) => c.doc_id), ["c"]);
-});
-
-test("segment filters never overlap: unclear excludes unknown outcomes", () => {
-  const cases = runCases(run([
-    doc("u", { card: { court_level: "appeal", outcome: { group: "unknown", succeeded: "unclear" } } }),
-    doc("c", { card: card("appeal", "sent_back", "unclear") }),
-  ]));
-  assert.deepEqual(filterCases(cases, segmentFilter("court_level", "appeal", "unclear")).map((x) => x.doc_id), ["c"]);
-  assert.deepEqual(filterCases(cases, segmentFilter("court_level", "appeal", "unknown")).map((x) => x.doc_id), ["u"]);
-  assert.deepEqual(filterCases(cases, segmentFilter("outcome", "unknown", "unknown")).map((x) => x.doc_id), ["u"]);
-  assert.equal(facetLabel("succeeded", "unknown"), "Outcome unknown");
-});
-
-test("statute, parties and years filters; their chip labels", () => {
+test("statute filter and its chip label", () => {
   const cs = runCases(run([
-    doc("a", { year: 1995, card: { statutes: [{ key: "Human Rights Code|ON", label: "Human Rights Code (ON)" }],
-      parties: { first: { type: "individual" }, second: { type: "government" } } } }),
+    doc("a", { year: 1995, card: { statutes: [{ key: "Human Rights Code|ON", label: "Human Rights Code (ON)" }] } }),
     doc("b", { year: 2010, card: { statutes: ["Criminal Code"] } }), // pre-v3 card: plain names
     doc("c", { year: 2003 }),
   ]));
   const ids = (f) => filterCases(cs, f).map((c) => c.doc_id);
   assert.deepEqual(ids({ statute: "Human Rights Code|ON" }), ["a"]);
   assert.deepEqual(ids({ statute: "Criminal Code" }), ["b"]);
-  assert.deepEqual(ids({ parties: "individual|government" }), ["a"]);
-  assert.deepEqual(ids({ years: "1995-2003" }), ["a", "c"]);
-  assert.deepEqual(ids({ years: "2004-2009" }), []);
   assert.equal(facetLabel("statute", "Human Rights Code|ON"), "Human Rights Code (ON)");
   assert.equal(facetLabel("statute", "Criminal Code|federal"), "Criminal Code");
-  assert.equal(facetLabel("parties", "individual|anonymized"), "Individual v. Name withheld");
-  assert.equal(facetLabel("years", "1995-2003"), "1995 to 2003");
 });
 
 test("colorLegend lists only the colours present", () => {

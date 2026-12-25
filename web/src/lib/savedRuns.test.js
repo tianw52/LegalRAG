@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newRun } from "./exploration.js";
+import { whereFor } from "./where.js";
 import { STOPPED_REPLY, STOPPED_RUN, forgetRuns, readRuns, writeRuns } from "./savedRuns.js";
 
 function area(limit = Infinity) {
@@ -15,7 +16,7 @@ function area(limit = Infinity) {
     size: () => data.size,
   };
 }
-const run = (id, extra) => ({ ...newRun(`Question ${id}`, "profile", "BC"), id, done: true, ...extra });
+const run = (id, extra) => ({ ...newRun(`Question ${id}`, whereFor("BC")), id, done: true, ...extra });
 
 test("a finished exploration comes back as it was, for its own user only", () => {
   const a = area();

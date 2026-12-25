@@ -60,6 +60,7 @@ text is named. `HEADER` means the first 3,000 characters and `TAIL` the last 4,0
 | `decision_date` | date patterns in HEADER (`2021-05-04`, `May 4, 2021`, `4 May 2021`, `20210504`); kept **only if its year equals the document's year**, so a lower court's date isn't taken | 49% (annotator source 106/572: its headers were stripped) | quote and offset kept |
 | `docket` | `Docket:`, `Court File No.`, `File No.`, `N°` in HEADER; must contain a digit | 45% | |
 | `registry` | `Registry:`, `Judicial Centre`, `Judicial District` in HEADER | 16% | mostly BC and SK |
+| `origin` | federal cases only: `{provinces, basis, quote}`. Supreme Court (`appeal`): the "on appeal from the …" line, else the judgment's own heading for the court below. Other federal courts and tribunals (`hearing`): `Place of hearing`, "Heard at …" or "… was heard at …". Cases that say it only in prose are listed in `reviewed_origins` (`canlegal_courts.yaml`), with no quote | 222 of 425 federal cases (121 of 141 Supreme Court) | `null` when not stated, for appeals through the Federal Courts and for hearings by video. Two provinces when two are named. A hearing place is not always where the dispute arose |
 | `before` | `Before:` / `Coram:` / `Presiding:` / `Member:` line in HEADER, cut at the next label | 33% | the judge or member line as written |
 | `counsel_listed` | `Counsel:` / `Appearances:` in HEADER | 23% | |
 | `self_represented` | "self-represented", "on his/her/their own behalf", "unrepresented" anywhere | 12% | quote and offset kept; a mention, not proof |

@@ -195,7 +195,7 @@ document (`GET /api/document/{doc_id}`) and highlights the passage at those offs
 jurisdiction and year, and are streamed straight away. `case_landscape` carries each
 case's relevance, band and case card (from the `canlegal-cases` index), and is sent
 again after the case judge with `used_in_views` and the judge order. About **37 s** after the question,
-the Cases and Timeline tabs are usable.
+the Similar cases, Sources and Case Hub tabs are usable.
 
 ### 8. LLM views, in parallel
 
@@ -208,7 +208,7 @@ judge kept, round-robin over the cases (`generator.max_passages`). Every prompt 
   Each has a status (stated, assumed or unknown), why it matters, what changes if it's
   different, and its evidence ids. Examples: "I moved out of my rental property"
   (stated, from `q`); "Were there any damages or unpaid rent?" (unknown); "Did the
-  landlord provide an itemized list of deductions?" (unknown). These drive the What-if tab.
+  landlord provide an itemized list of deductions?" (unknown). These drive the quick questions and the facts page.
 - **Planner** (`views.plan`, 61 s): it names the topic and writes a ≤2-sentence
   orientation and 5 follow-up questions. It decides whether extra views would help, and
   which ones, from the catalog in `explore_views.yaml`. Here it chose **legal_test**,
@@ -223,7 +223,7 @@ judge kept, round-robin over the cases (`generator.max_passages`). Every prompt 
 Each planned view is built by `views.build_adhoc` with its catalog prompt and output
 schema (`schemas.ADHOC_OUTPUTS`). The view must finish within
 `planner.extra_view_timeout_s` (180 s), or the UI shows "timed out". Successful views
-appear in the Relations tab (called Maps at the time), drawn by the Demo renderers.
+appear beside the facts ("What could change the answer").
 
 **In this run all three timed out.** Ollama answers one request at a time by default, so
 the three views queued behind the fact-toggle call (282 s) and used up their 180 s

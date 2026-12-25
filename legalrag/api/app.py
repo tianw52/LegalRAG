@@ -39,7 +39,7 @@ from legalrag.api.errors import user_error
 from legalrag.core.config import settings
 from legalrag.explore import chat, demos
 from legalrag.explore.engine import ExplorationEngine
-from legalrag.explore.profile import ProfileStore, ProfileUpdate, UserProfile, profile_options
+from legalrag.explore.profile import ProfileStore, ProfileUpdate, UserProfile, Where, profile_options
 from legalrag.utils.logging import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -86,6 +86,7 @@ class ExploreRequest(BaseModel):
     question: str = Field(min_length=3, max_length=4000)
     user_id: str | None = None
     scope: Literal["profile", "all"] = "profile"
+    where: Where | None = None  # chosen on the Home page; replaces scope and the profile's province
 
 
 def _profile_out(p: UserProfile) -> dict:
@@ -150,7 +151,7 @@ async def explore(req: ExploreRequest) -> StreamingResponse:
 
     async def stream():
         try:
-            async for event in _engine().explore(req.question, profile, req.scope):
+            async for event in _engine().explore(req.question, profile, req.scope, req.where):
                 yield json.dumps(event, default=str) + "\n"
         except Exception as exc:  # surface failures to the UI instead of a dropped stream
             logger.exception("Exploration failed")
@@ -162,6 +163,8 @@ async def explore(req: ExploreRequest) -> StreamingResponse:
 @app.post("/api/chat")
 async def chat_answer(req: chat.ChatRequest) -> StreamingResponse:
     profile = _profiles().get(req.user_id) if req.user_id else None
+    if req.where:
+        profile = req.where.profile(profile)
 
     async def stream():
         try:

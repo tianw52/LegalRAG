@@ -1282,3 +1282,248 @@ From the interview notes and a second walkthrough as a lay user.
 - Sources the chat adds carry their court level, so their weight label is right.
 - `HierarchicalChunker` uses the parent size its docstring promises (1,500), which fixes
   `test_metadata_propagated`.
+
+## 2026-10-18 — UI visual redesign (design only, no `web/` code yet)
+
+**Goal:** make the exploration UI visualization-first and less text-heavy, with content split across tabs.
+Design canvas (private): https://claude.ai/artifact/2ciUR2xmaDebNNfm9fqN2L. All case names and counts there are illustrative.
+
+### Decisions
+- **Look:** light editorial. Off-white `#F2F1ED`, ink `#111`, one vermilion accent `#E5482A` (text `#C43A1E`); Archivo (condensed for display), IBM Plex Mono for labels.
+  Hairline rules instead of cards. Jurisdiction colours: your province vermilion, federal `#2F4FD8`, other provinces `#9C9B94`, unknown `#CFCEC7`.
+- **Information architecture:**
+  - Home (ask, benchmark examples, past explorations), then onboarding as a 4-step wizard (province tile map), then one exploration with tabs.
+  - Tabs: **Overview · What-if · Sources · Timeline · Relations** (Maps renamed to Relations). The Cases and Sources tabs were merged into Sources (filters → documents with their passages → reader).
+- **Overview is user-centric:** "You asked" bar, "What the sources say" + one CTA, "Help narrow it down" (answer unknown facts / confirm assumptions), and a view list phrased as user questions. No big topic title.
+- **Source grouping replaces the map:** your province / federal ("applies across Canada") / other provinces ("not binding — for comparison") / unknown. The wording needs legal review.
+- **Progress, option A:** an inline panel on Overview while building. The 100% is split as understand 10, find sources 25, sources & timeline 15, what-if 20, relations 20, summary 10. Tabs unlock as their stage finishes; the panel collapses to "All views ready" when done. Weights should be tuned on real timings, and progress should be driven by the NDJSON events.
+- **Chat, option A:** one thread per exploration in a right-side panel that persists across tabs.
+  - A "Looking at" line follows the current tab/selection (it can be pinned); each question is stamped with where it was asked.
+  - Multiple threads are available through a dropdown.
+  - Answers must be grounded in the exploration's evidence with `eN` citations. This is a new free-text step, contrary to the "no answer generation" principle in `docs/explore_app.md`, and it needs a chat endpoint + grounding check.
+
+### Next
+- Rebuild `web/` to match: router + one component per tab, a shared `AskPanel`, and progress driven by stream events.
+
+## 2026-12-21 — v2 redesign after reviewing the live app (design only)
+
+Reviewed the live deployment (https://206-12-101-59.sslip.io, test profile "design-review",
+benchmark Q1 "repeated entry into a home"). Measured words on screen per tab: Overview 790,
+Fact Breakdown 413, What-if Table 461, Sources 6,527 (full decision rendered under the table),
+Case profile 294, Outcomes 167, Timeline 58, Relations 49 (empty state).
+
+Main problems: 9 tabs (wraps to 3 lines at 1024 px; Relations empty, "From chat" disabled);
+Fact Breakdown and What-if Table duplicate the same 8 facts with 3 different controls;
+Sources / Case profile / Outcomes / Timeline are 4 views of the same 15 docs with separate
+filters; e1…e27 evidence chips; how-to-read captions under every chart; model name and score
+thresholds on the main path; chat panel open by default (40% width); ~300 px blank band under
+the title on Fact Breakdown / What-if (CSS bug: `section.band` label column height).
+
+v2 proposals added to the design canvas (row "v2 — less text, details on demand"):
+- `V2Audit` — measurements, nav before/after (9 → 4 tabs), 10 findings with HCI principle + fix.
+- `V2Overview` — one-line gist (+More), 15-bar source strip with a peek card, one narrowing
+  question at a time, 3 follow-up chips (+2 more), system info behind an ⓘ "Under the hood".
+- `V2Facts` — Fact Breakdown + What-if merged: one True / Not true / Unsure control per fact,
+  consequence shown only when changed, sources + if-true/if-not on row expand.
+- `V2Sources` — one tab with lenses (List / Timeline / Outcomes / Profile), shared filter chips,
+  4-column table, peek drawer beside the row; full decision only on "Read the decision";
+  chart captions moved into ⓘ popovers.
+Not yet implemented in `web/`.
+
+### 2026-12-21 (cont.) — AI-native directions (design only)
+
+Added a canvas row "AI-native directions" with three alternatives to the tab layout:
+- `AINotebook` — chat-first notebook: each answer carries inline numbered citations (click → quote)
+  and an AI-chosen view card with "Why this view?" and Pin; pinned cards collect on a board that
+  exports as a brief. Needs: per-turn view generation + citation spans from the backend.
+- `AIAgent` — agent workspace: editable "working from" chips (scope, statutes, assumptions) with a
+  pending-changes bar (Apply / Undo → re-run), a step log of what the agent did (understood →
+  searched → checked facts → chose views, incl. views it skipped and why), views dimmed while
+  rebuilding. Maps directly onto the NDJSON stream events (status/query/evidence/view/plan/done).
+- `AIClaims` — answer as atomic claims, each with a support meter (statute/appeal vs trial court vs
+  AI-inferred), quotes on expand, disagreement shown side by side, "Does this match?" feedback,
+  and "What would change this" counterfactuals linked to Facts. Needs a claim-extraction +
+  grounding check step (flag claims with no supporting passage).
+
+## 2026-12-24: Direction B chosen and built out (design only)
+
+User picked B (agent workspace). Canvas row "B built out: the full flow" has one working prototype
+(`Workspace`) plus the same file opened at six other moments: Ask, Running, Fact, Source, Change, Error.
+
+- Left rail: the assistant's five steps, each with its own action (Edit / Change / View / Review / Check),
+  progress out of 100%, one question at a time, and the follow-up box. Replaces the separate chips bar and log.
+- Main: short answer with numbered sources, then Map / List / Results / Facts. The Map merges
+  Timeline and Case profile (rows = court by weight, x = year, dot size = match, colour = jurisdiction).
+- Source panel opens beside the view. Every change shows a notice with Undo. A failed search keeps old results.
+- Colour rule: vermilion = BC only; black = actions and selection.
+- User style rules: concise wording; 16px body text, reasonable titles; no repeated separators
+  (dots, pipes); no large empty areas.
+- Backend needed: answer text with passage ids, re-run with changed scope, facts → answer update.
+
+### 2026-12-24 (later): Row C, B made visual (design only)
+
+User liked the visuals of neverjustabuilding.org (not its dark scheme) and thelawgpt.com's home page.
+Canvas row "C: the same flow, made visual with one set of dots" (`VisualAsk`, `VisualRunning`,
+`Visual`, `VisualMatch`, `VisualResult`). Row B is unchanged for comparison.
+
+- One idea: a dot is a document. The ask page draws a courthouse and mountains with exactly 1,117 dots
+  (the CanLegalRAGBench corpus size, `docs/lab_ingestion.md`). On search they move into a grid and matches
+  light up; the 15 matches then move into charts and rearrange per view.
+- Views: By court, By match, By result (dot bars), List, Facts. Each chart opens with one number and a sentence.
+- Serif titles (Newsreader), Archivo body at 16px, highlighted phrase in quotes, "Strongest source" card.
+  That card replaces the "What your facts add" box; fact effects remain in the Facts tab.
+- Build notes: the 15 dots are buttons moved with CSS transitions; the 1,117 are one canvas;
+  both respect reduced motion. The corpus count must come from the backend, not be hard-coded.
+
+## 2026-12-24 (evening): Row D, explorable Similar cases map (design only)
+
+Boards D1 to D3 on the same canvas (`Explore`, `ExploreCase`, `ExploreFlat`). No `web/` code yet.
+
+- **Why:** the live app gained Outcomes, Case map, Similar cases and From chat (11 tabs). Similar cases is a main component, and the user asked for runout.ooo-style interaction.
+- **Interaction:** all 1,117 documents on a globe or flat map, drawn on one canvas. Drag, scroll to zoom, arrow keys, Reset. Selecting a dot opens a lens with its 5 most similar documents; selecting one of those moves on, with a path and Back. Find a case; list of similar cases outside the search; Add to sources with Undo (new, not in the live app).
+- **Lens layout is not map position.** Similar documents overlap at true scale, so the lens spreads them evenly, closest at upper right then clockwise.
+- **Data is a real snapshot** of example 273: `/api/corpus_map` positions, `/api/corpus_map/locate`, `/api/document/{id}/similar`, and the 14 sources with checked quotes. Similar links are embedded for 200 documents near the question; others show a placeholder.
+- **Tabs proposed:** Similar cases, By court, By match, By result, List, Facts. Relations, Case map and From chat still need a place.
+- **Correction:** the "grave offence" passage shown for Houle is Houle quoting R. v. Meigs, 2007 BCCA 394. Row D says so; rows B and C do not.
+- **For `web/`:** `NearbyMap.jsx` is the component to replace; the endpoints already exist. This branch is behind `origin/main`, where that file lives.
+
+## 2026-12-24 (night): Row E, v2 with the new tabs and a map of Canada (design only)
+
+Boards E1 to E9 on the same canvas (`Atlas*`). No `web/` code yet. Desktop size only (checked at 1440×920).
+
+- **Why:** the user asked for v2 as the base, with the new tabs, and a home page map of Canada filled with documents, ready for more statutes and cases.
+- **Home map:** one dot per document inside its province. Circles are cases, squares are laws. Drag, scroll to zoom, click a province. Place shows jurisdiction, not town. Within a province, similar documents sit together.
+- **Federal has its own area** (398 of 1,117), because it applies across Canada. "Place not known" has one too (72). Feeney (1997 CanLII 342) is listed as unknown in the live corpus map but federal in the run, so it is counted as federal.
+- **Search uses the same dots:** documents drop out until the 14 sources remain, then those dots become the ranked bars on Overview. The drop-out order and pace are illustrative; the real search does not work through documents this way.
+- **11 live tabs become 5:** Overview, Similar cases (Globe, Flat, Canada), Sources (List, Match, Results, Courts over time), Facts, Relations. Case map → Canada; Outcomes, Timeline and Case profile → Sources; What-if and Fact Breakdown → Facts; From chat → Ask side panel.
+- **E9 uses invented counts** (46,000 documents, one dot is 20) to test a larger collection.
+- **For `web/`:** the outline comes from `web/src/lib/canadaMap.js` on `origin/main`. Dot positions inside provinces were computed offline, so ingestion would need a step that does this.
+
+### Row E update: map only, federal cases by origin
+- **Globe and Flat removed.** They placed dots by topic similarity, not location. Similar cases now uses the Canada map only, with lines to the most similar cases and a ranked list.
+- **Federal documents show where the case came from.** 205 of 441 sit in a province, in blue: for the Supreme Court, the province appealed from; for federal courts and tribunals, the place of hearing. Blue means it applies across Canada.
+- **The other 236** (17 laws, 27 Supreme Court, 102 federal courts, 90 tribunals) name no province. They sit in a labelled strip that stays put while the map moves.
+- **"Place not known" removed.** All 73 documents tagged `unknown` could be placed: 44 federal, 29 provincial. Many are Supreme Court cases with CanLII citations (Ewanchuk, Baker, Feeney). Five also had a wrong or empty case name.
+- **Not in the pipeline yet.** The origins came from text rules on the indexed passages, spot-checked only; the 73 fixes are a hand-made list. For `web/`, `canlegal_courts.yaml` needs the jurisdiction fixes and the case cards need an origin field.
+- Counts in this update replace the 398 federal and 72 unknown above.
+
+## 2026-12-24 (late): `origin` on the case cards (code, not yet indexed)
+
+The map home page needs a province for federal cases. Corrects two notes in Row E above.
+
+- **Jurisdictions were already fixed in the code.** `reviewed_courts` and the CanLII address lookup leave no document
+  `unknown` (federal 442, ON 198, BC 191, AB 116, SK 39, NL 37, NS 25, QC 19, NB 19, YT 12, NT 11, PE 6, MB 2).
+  The live site and the laptop index still carry the old tags. The hand-made list of 73 agrees with the code.
+- **New card field `origin`** (`case_cards.origin`, card version 4): `{provinces, basis, quote}`. 222 of 425 federal cases
+  have one, 23 of them from the new `reviewed_origins` list in `canlegal_courts.yaml`. The other 203 do not say, or came through the Federal Courts.
+- **Stricter than the Row E prototype.** That one also guessed from the first provincial court named, which put Morelli
+  (2010 SCC 8) in Alberta instead of Saskatchewan. Only stated wording counts now. Every match was read against its quote.
+- **A list of provinces,** because 2006 SCC 27, 2012 SCC 13 and 2025 FC 1370 have two.
+- **Left alone:** 1994 CanLII 97 (Godin) does not say where it came from. Some case names in the dataset are wrong or
+  empty ("Supreme Court of Canada" for 1995 CanLII 150).
+- **To take effect:** `update_courts.py --apply`, then `build_case_cards.py --index`, on each machine (with `case_outcomes.jsonl` present, or the rebuilt cards lose their outcomes). `origin` is not in
+  `CARD_FIELDS` or `/api/corpus_map` yet; that belongs with the map in `web/`.
+- The Row E canvas still shows the prototype's placement and counts (205).
+
+### 2026-12-24 (cont.) — Similar cases tab back to the live layout (design only)
+
+The map of Canada is gone from Similar cases; the tab uses the live by-topic scatter
+(`web/src/components/charts/NearbyMap.jsx`) with these HCI changes (boards E4, E10, E11):
+- Controls in one row, filters behind one button, the reading note behind "How to read this":
+  the whole chart is visible without scrolling at 1440×920.
+- Free drag and zoom (mouse, buttons, keyboard) beside "Near your sources" / "Whole collection".
+- Every source is named; crowded dots get a thin line to their name. Area labels lose "Area:" and
+  give their count on hover.
+- A click fills the side panel, not a card over the chart: match in words, quote, and the five most
+  similar cases, linked on the chart. Data: `/api/document/{id}/similar`.
+- "Similar, not in your sources" moves from below the chart to the top of the side panel, with
+  "Add to sources" + Undo and a note that other provinces' cases are not binding.
+- Squares for laws, circles for cases; colour by place or by who succeeded.
+
+The map moved to Sources as a fifth view (board E12); Overview's "Open map" goes there. The home map
+now uses the `origin` field of card version 4. Not implemented in `web/`.
+
+### 2026-12-24 (cont.) — Options for the hub, the home map and chat charts (design only)
+
+Sources keeps the live design (E6 and E12 are superseded). Nine interactive boards on the canvas, waiting for a choice:
+- **F, "Patterns" hub** for Case profile, Case map and Timeline, plus Outcomes: F1 one view at a time; F2 all charts on
+  one page, a click on any bar, place or decade filters the rest; F3 one set of dots rearranged by court, year, result, length or place.
+- **G, home map:** G1 tidy flat dots, no library; G2 beads on a raised map; G3 stacks, one disc per document.
+  G2 and G3 use three.js (595 KB, about 152 KB gzipped), so load it only on Home, with a fallback when WebGL is missing.
+- **H, chat charts:** H1 chart in the reply, with "Add to Patterns"; H2 chart goes straight onto the page, with Remove;
+  H3 "My board" tab for charts, quotes and cases. All three remove the "From chat" tab.
+
+Not implemented in `web/`. The build (login, onboarding, home, exploration) starts once the options are chosen.
+
+### 2026-12-24 (cont.) — Row I, the chosen design (design only)
+
+Chosen: G2 home map, F2 Patterns hub, H3 My board, live Sources. Boards I1 to I6 on the canvas:
+- **I1 Home:** the federal box is flat, fixed under the map, and does not move with zoom or drag. A click leaves federal out.
+- **I2 Overview:** scrolls. "What could change this" lists the 8 facts beside a small legal test; both open I3.
+- **I3 Facts and legal test:** one page, opened from Overview, no tab. A fact and its step in the legal test (or
+  sentencing) share one answer, so changing either updates both. The links between facts and steps are written by hand
+  in the prototype (`SEE` map); the app needs the planner to return a fact id on each graph node.
+- Tabs are now Overview, Similar cases, Sources, Patterns, My board.
+
+Not implemented in `web/`.
+
+### 2026-12-24 (cont.) — Row I legends and wording (design only)
+
+One set of rules for every mark, labelled on each screen that uses it:
+- **Colour = jurisdiction:** orange BC (or the chosen province), blue federal, purple other province, grey not searched or
+  not in your sources. **Shape:** circle = case, square = law. Black ring = selected.
+- Fact dots no longer reuse those colours: black = you said, grey = assumed, hollow = not sure.
+- Legal test: rounded = question, square = conclusion, yellow = where your answers lead, grey = not reached.
+- Wording: "place" is now "jurisdiction", "result" is now "outcome".
+- Patterns and My board count by jurisdiction (11 BC, 3 federal), as Overview does. Federal cases still sit in the
+  province where they began.
+- The Patterns tab is now **Case Hub** (the canvas file is still `FinalPatterns.dc.html`). Hovering over or focusing a tab shows one
+  sentence on what it does.
+
+Not implemented in `web/`.
+
+## 2026-12-24 (cont.): Row I built in `web/`
+
+The chosen design now runs from login to My board. Structure and conventions: `web/README.md`.
+
+**Backend, small additions**
+- `POST /api/explore` and `/api/chat` take `where` (jurisdiction, federal, cases, laws), so one question can search
+  something other than the profile's province.
+- Legal test questions carry `fact_id` and `fact_answer`, so a fact and its question share one answer.
+  **Saved demos lack them** until `python scripts/build_demos.py --force` runs with the LLM; until then their facts
+  and legal test are answered separately.
+
+**Web**
+- **Home:** what to search on the left, the collection as beads on a raised map of Canada on the right (three.js,
+  146 KB gzipped, loaded on demand; a flat map without WebGL). The same map shows the search progress, out of 100%.
+- **Tabs:** Overview, Similar cases, Sources, Case Hub, My board. The facts and the legal test are one page, opened from the Overview.
+- **Case Hub** replaces Case profile, Case map, Timeline and Outcomes; My board replaces "From chat".
+- **Dropped:** the "Most cited" and "Who against whom" charts, and the What-if table.
+- **Ask panel** is closed at first; a bar at the right edge opens it. Charts are drawn in the reply, with Keep and Enlarge.
+- Styles: 288 unused rules removed; body text 16px, nothing under 14px.
+- Fixed on the way: Sources could open just before its case list arrived and say "No case matches".
+
+**Checked** against a stand-in API that replays the saved demos: 122 web tests, 381 Python tests, the production build,
+`npm run smoke` with `FULL=1`, and the pages at 375, 768, 1024 and 1440 px wide.
+**Not checked:** a run with the real search and LLM. The bead map places federal cases by `origin`, which the laptop
+and live indexes do not have yet (see "`origin` on the case cards" above).
+
+## 2026-12-24 (cont.): Year steps, movable Similar cases map, simpler Sources, HCI review
+
+- **Case Hub, Year:** columns are 1, 2, 5, 10, 20 or 50 years wide, the finest that fits the sources and the card
+  (`lib/hub.js` `yearColumns`). The filter is now a span (`years: "2000|2004"`) instead of `decade`.
+- **Similar cases:** drag, wheel or pinch, buttons and keyboard move the map (`lib/useMapView.js`, `zoomView`/`panView` in
+  `lib/nearby.js`). Zoomed in, the other documents get names too. "Near your sources" and "Whole collection" go back.
+- **Home:** legend at the top right. A repeated search is listed once.
+- **Sources:** a short list and the reader. The table, relevance strip and facet column are gone; less common filters sit
+  behind "More filters". The reader shows one part at a time: Text, About this case, Related cases.
+
+**Review against the GeeksforGeeks and LogRocket HCI pages. Fixed:**
+- Undo after Remove on My board and after Reset of the facts.
+- Loading errors say what to do and offer "Try again"; no developer wording.
+- "Show in the text" did nothing when the outcome sentence was inside a matching passage.
+- Documents outside your sources look the same on Overview and Similar cases (grey, square for a law).
+- One name for the facts page's link and heading; similar cases already in your sources open in the reader.
+- Measured on every tab: text contrast at least 4.5:1, no control without a name, nothing under 14px.
+
+**Checked** against the stand-in API, as above. **Not checked:** the real search and LLM, and pinch on a real touch screen.

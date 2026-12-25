@@ -15,7 +15,7 @@ action streams an event so the tabs update at once:
     {"event": "step_end", "id", "kind", "duration_s", "ok"}       that step finished
     {"event": "evidence_added", "items": [...]}       new passages (ids continue e21, e22 …)
     {"event": "fact_question", "id", "question", "why", "options"}
-    {"event": "view_added", "view": {...}}            a graph for the "From chat" tab
+    {"event": "view_added", "view": {...}}            a graph shown in the reply
     {"event": "summary", "text", "covers"}            summary of older turns (client caches it)
     {"event": "delta", "text"}                        answer text as the model writes it (raw)
     {"event": "delta_reset"}                          drop the streamed draft (a tool call followed)
@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from legalrag.explore import chat_agent, chat_tools, who_won
 from legalrag.explore.chat_tools import CITE_RE, ChatDeps
-from legalrag.explore.profile import UserProfile
+from legalrag.explore.profile import UserProfile, Where
 from legalrag.explore.schemas import Evidence
 from legalrag.explore.timing import StepClock
 from legalrag.explore.trace import Trace
@@ -89,6 +89,7 @@ class ChatRequest(BaseModel):
     facts: list[ChatFact] = Field(default_factory=list, max_length=30)
     view_count: int = 0
     scope: Literal["profile", "all"] = "profile"
+    where: Where | None = None                               # the exploration's own place, else the profile's
     mode: Literal["tools", "router"] | None = None
     user_id: str | None = None
 
