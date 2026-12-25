@@ -60,14 +60,14 @@ test("labels do not cover each other or leave the plot", () => {
   assert.ok(mid.box.l >= 0);
 });
 
-test("close documents say why they are not sources, those the search could have found first", () => {
+test("close documents the search could have found come first; a law from elsewhere says it does not apply", () => {
   const q = { nearest: [{ doc_id: "s" }, { doc_id: "alta" }, { doc_id: "c" }] };
   const all = [...points, { doc_id: "alta", x: 0.4, y: 0.4, jurisdiction: "AB", doc_type: "case" }];
   const bc = missedNearby(q, all, cases, { province: "BC", filtered: true });
   assert.deepEqual(bc.map((p) => [p.doc_id, p.why]), [
-    ["c", "Its passages matched your question less well"],
+    ["c", null],
     ["s", "Law of Ontario, does not apply in British Columbia"],
-    ["alta", "From Alberta"],
+    ["alta", null],
   ]);
   const open = missedNearby(q, all, cases, { province: "all", filtered: false });
   assert.deepEqual(open.map((p) => [p.doc_id, p.elsewhere]), [["s", false], ["alta", false], ["c", false]]);

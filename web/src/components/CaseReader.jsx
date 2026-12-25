@@ -3,7 +3,7 @@
 // Header (type, citation, court and level, year, passage id), the outcome
 // (chip + group, "Jump to the decision"), a case card box (parties, length,
 // decision date, registry, top statutes, cited cases; only facts the card
-// has), "Cites" / "Cited by" among this question's cases (P5 B; click one to
+// has), "Cites" / "Cited by" among this question's cases (click one to
 // move along the chain), then the full text with every retrieved passage
 // shaded by its relevance band and the decision sentence marked.
 //
@@ -19,9 +19,9 @@ import { oldLawOf } from "../lib/oldLaws.js";
 import { siteOf } from "../lib/links.js";
 import { heatBlocks, nearParts } from "../lib/relevance.js";
 import HighlightedText, { passageMarks } from "./HighlightedText.jsx";
+import KeepButton from "./KeepButton.jsx";
 import Meta from "./Meta.jsx";
 import OutcomeChip from "./OutcomeChip.jsx";
-import { CaseLink } from "./charts/MostCited.jsx";
 import { Pending } from "./primitives.jsx";
 
 const LEVEL = Object.fromEntries(COURT_LEVELS.map((l) => [l.key, l.label]));
@@ -39,7 +39,7 @@ function decisionRange(card) {
 }
 
 // links: lib/profile.js citationLinks() over the question's cases (none → no panel).
-export default function CaseReader({ focus, caseInfo, passages, bands, province, links, colorFor, onOpenCase, question, runDocs, jump, onBack, hidden, onClearFilters }) {
+export default function CaseReader({ focus, caseInfo, passages, bands, province, links, colorFor, onOpenCase, question, runDocs, jump, onBack, hidden, onClearFilters, isKept, onKeep }) {
   const [texts, setTexts] = useState({});
   const [similar, setSimilar] = useState({});
   const [error, setError] = useState("");
@@ -138,7 +138,10 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
             </p>
           )}
         </div>
-        {siteOf(focus.url) && <a className="pill" href={focus.url} target="_blank" rel="noreferrer">{siteOf(focus.url)} ↗</a>}
+        <span className="toggles">
+          <KeepButton item={{ type: "quote", ref: focus.evidence_id }} isKept={isKept} onKeep={onKeep} />
+          {siteOf(focus.url) && <a className="pill" href={focus.url} target="_blank" rel="noreferrer">{siteOf(focus.url)} ↗</a>}
+        </span>
       </header>
 
       {!isStatute && card && (
@@ -217,7 +220,7 @@ export default function CaseReader({ focus, caseInfo, passages, bands, province,
   );
 }
 
-// P5 B: which of this question's cases the open case cites, and which cite it.
+// Which of this question's cases the open case cites, and which cite it.
 function CitationPanel({ cites, citedBy, colorFor, onOpen }) {
   const list = (items) => (items.length ? (
     <ul className="cite-list">
@@ -235,6 +238,17 @@ function CitationPanel({ cites, citedBy, colorFor, onOpen }) {
         {list(citedBy)}
       </div>
     </div>
+  );
+}
+
+// A case name as a button: colour dot, name, citation and year.
+function CaseLink({ c, color, onOpen }) {
+  return (
+    <button type="button" className="case-link" onClick={() => onOpen(c)}>
+      <i className="dot" style={{ background: color }} />
+      <span className="case-link-name">{c.case_name || c.citation}</span>
+      <span className="small muted">{[c.citation, c.year].filter(Boolean).join(", ")}</span>
+    </button>
   );
 }
 

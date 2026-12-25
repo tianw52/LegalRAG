@@ -2,11 +2,11 @@ import { filterCases } from "./cases.js";
 import { jurisdictionGroup, placeInText } from "./jurisdiction.js";
 
 export const SHOW = [
+  { value: "near", label: "Near your sources" },
   { value: "all", label: "Whole collection" },
-  { value: "near", label: "Zoom to your sources" },
 ];
 
-const COLLECTION_FILTERS = ["jurisdiction", "court_level", "doc_type", "decade", "years"];
+const COLLECTION_FILTERS = ["jurisdiction", "court_level", "doc_type", "decade"];
 const PAD = 0.05;
 const MIN_SPAN = 0.22;
 const NUDGE = [0, 20, -20, 40, -40, 60, -60];
@@ -102,9 +102,7 @@ export function missedNearby(question, points, cases, { province, filtered, k = 
   const found = question.nearest.filter((n) => !mine.has(n.doc_id) && byId.has(n.doc_id)).map((n) => {
     const p = byId.get(n.doc_id);
     const elsewhere = Boolean(filtered) && jurisdictionGroup(p.jurisdiction, province) === "other";
-    const from = placeInText(p.jurisdiction);
-    const why = !elsewhere ? "Its passages matched your question less well"
-      : p.doc_type === "statute" ? `Law of ${from}, does not apply in ${home}` : `From ${from}`;
+    const why = elsewhere && p.doc_type === "statute" ? `Law of ${placeInText(p.jurisdiction)}, does not apply in ${home}` : null;
     return { ...p, elsewhere, why };
   });
   return [...found.filter((p) => !p.elsewhere), ...found.filter((p) => p.elsewhere)].slice(0, k);

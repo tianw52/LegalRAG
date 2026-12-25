@@ -26,7 +26,7 @@ models from `.env` / `legalrag/core/config.py`.
 | 1. Formulate | LLM (Qwen3) | 1 call: rewrite the question + keywords |
 | 2. Retrieve | Qwen3-Embedding-0.6B → OpenSearch kNN | **top 60 chunks** (`top_k`), filtered to {user's province, federal, unknown}; fewer than 8 hits → no filter |
 | 3. Rerank | Qwen3-Reranker-0.6B | score all 60, **keep 20** (`evidence_k`) → evidence `e1..e20`, plus `q` for the question |
-| 4. Built-in views | none | the 20 passages grouped by document (typically 5–15 documents) → Sources, Timeline |
+| 4. Built-in views | none | the 20 passages grouped by document (typically 5–15 documents) → Sources, Case Hub |
 | 5. LLM views (parallel) | LLM (Qwen3) | **top 15 passages** per prompt (`llm_evidence_k`): fact toggles ‖ planner → 0–3 extra views (180 s limit each) |
 | 6. Grounding | none | every item must cite `q` or `e1..e20`; uncited items are hidden |
 | 7. Ask panel (on demand) | LLM (Qwen3) | all 20 passages + the last 8 chat turns |
@@ -209,10 +209,11 @@ Open **http://localhost:5173**. Vite forwards `/api` to the API on port 8000.
 3. **Ask a question**, or click one of the four example questions (two from your
    province, two on federal law). Those open instantly: they are precomputed demos
    (`data/demos/`, built by `scripts/build_demos.py`).
-4. **Explore the tabs:** Overview, What-if, Sources, Timeline, Relations. While a live run
+4. **Explore the tabs:** Overview (with the facts and the legal test), Similar cases,
+   Sources, Case Hub, My board. While a live run
    builds, the Overview shows its progress and tabs unlock as they become ready. Click any
    source tag to read the passage in context.
-5. **Ask** (top right) opens a chat beside every tab. It answers from this exploration's
+5. **Ask** (right edge) opens a chat beside every tab. It answers from this exploration's
    passages only and cites them.
 6. Click **under the hood** to see every step: the rewrite, retrieval candidates and
    scores, LLM prompts and responses, and timings.
@@ -226,9 +227,9 @@ How long one exploration takes (measured 2026-10-18, embedder + reranker on an M
 | Ollama, qwen3:8b (M2) | ~11 min | calls queue one after another |
 
 With Ollama `qwen3:8b` on a laptop:
-- Sources and the built-in views (Sources, Timeline) appear after about 40 s.
-- The fact toggles (What-if) take about 2–5 minutes and the planner (Overview) about 4.
-- Extra views (Relations) often **time out**. Ollama answers one request at a time, so they
+- The built-in views (Sources, Similar cases, Case Hub) appear after about 40 s.
+- The fact toggles (facts page) take about 2–5 minutes and the planner (Overview) about 4.
+- Extra views (such as the legal test) often **time out**. Ollama answers one request at a time, so they
   wait behind the fact toggles and hit the 3-minute limit (`planner.extra_view_timeout_s`).
 
 To get the extra views locally, raise that limit or start Ollama with

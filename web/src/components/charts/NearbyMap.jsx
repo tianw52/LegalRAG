@@ -9,10 +9,16 @@ import useWidth from "./useWidth.js";
 const H = 540;
 const R = 7;
 
+// A document that is not one of the sources: circle = case, square = law.
+function Other({ p, x, y, r, on }) {
+  const className = `map-other ${on ? "on" : ""}`;
+  return p.doc_type === "statute" ? <rect x={x - r} y={y - r} width={2 * r} height={2 * r} className={className} />
+    : <circle cx={x} cy={y} r={r} className={className} />;
+}
+
 const Collection = memo(function Collection({ points, sx, sy, selectedId }) {
   return points.map((p) => (
-    <circle key={p.doc_id} cx={sx(p.x)} cy={sy(p.y)} r={p.doc_id === selectedId ? 5 : 3}
-      className={`map-other ${p.doc_id === selectedId ? "on" : ""}`} />
+    <Other key={p.doc_id} p={p} x={sx(p.x)} y={sy(p.y)} r={p.doc_id === selectedId ? 5 : 3} on={p.doc_id === selectedId} />
   ));
 });
 
@@ -123,7 +129,7 @@ export default function NearbyMap({ mine, off, rest, landmarks, question, show, 
         onPointerMove={move} onPointerLeave={() => setOver(null)} onClick={(e) => toggle(pickAt(e, groups)?.c)}
         aria-label={`Map of the collection with ${mine.length} of your sources highlighted`}>
         <Collection points={others} sx={sx} sy={sy} selectedId={selectedId} />
-        {hovered?.kind === "rest" && <circle cx={hovered.px} cy={hovered.py} r={5} className="map-other on" />}
+        {hovered?.kind === "rest" && <Other p={hovered.c} x={hovered.px} y={hovered.py} r={5} on />}
         {leftOut.map((c) => (
           <circle key={c.doc_id} cx={sx(c.x)} cy={sy(c.y)} r={R - 2} className={`map-off ${c.doc_id === over ? "on" : ""}`} />
         ))}
@@ -134,7 +140,7 @@ export default function NearbyMap({ mine, off, rest, landmarks, question, show, 
           const on = c.doc_id === selectedId;
           const label = [c.case_name || c.citation, courtOrPlace(c), c.year, c.relevance != null && `relevance ${c.relevance.toFixed(2)}`].filter(Boolean).join(", ");
           return (
-            <ChartDot key={c.doc_id} x={sx(c.x)} y={sy(c.y)} r={R} color={colorFor(c)} label={label} pressed={on}
+            <ChartDot key={c.doc_id} x={sx(c.x)} y={sy(c.y)} r={R} color={colorFor(c)} square={c.doc_type === "statute"} label={label} pressed={on}
               className={`${c.band === "weak" ? "weak" : ""} ${on ? "on" : ""} ${c.doc_id === over ? "near" : ""}`}
               onFocus={() => setOver(c.doc_id)} onBlur={() => setOver(null)} onPick={() => toggle(c)} />
           );

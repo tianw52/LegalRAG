@@ -1,6 +1,8 @@
 // Client-side state for one exploration run, built by folding the NDJSON
 // events from POST /api/explore (see legalrag/explore/engine.py for the protocol).
 
+import { whereFor } from "./where.js";
+
 export const EMPTY_RUN = {
   traceId: null,   // GET /api/traces/{traceId} — "Under the hood"
   llmModel: null,  // checkpoint the LLM server actually ran (e.g. Qwen/Qwen3-30B-A3B-GPTQ-Int4)
@@ -16,15 +18,19 @@ export const EMPTY_RUN = {
   done: false,
   marks: {},       // milestone → ms timestamp (lib/progress.js): retrieving, evidence, fact_toggle, plan, relations, done
   demo: null,      // {builtAt, model, totalS} when replayed from a precomputed demo
-  answers: {},     // fact id → "yes" | "no" | "unsure" (Overview "narrow it down" ↔ What-if toggles)
+  answers: {},     // fact id → "yes" | "no" | "unsure" (Overview ↔ facts page ↔ legal test)
+  testAnswers: {}, // legal test question id → "Yes" | "No", for questions no fact answers (lib/legalTest.js)
   chat: { threads: [], cur: null }, // Ask panel: [{id, title, msgs: [{role, text, ...}], summary, summaryCovers}]
   chatFacts: [],
-  filter: {},      // case filters shared by Sources, Outcomes, Timeline (lib/cases.js): facet → value
+  filter: {},      // case filters shared by Sources, Similar cases and Case Hub (lib/cases.js): facet → value
+  board: [],       // what the user kept for My board (lib/board.js)
   colorBy: "jurisdiction", // case colours: "jurisdiction" | "outcome"
 };
 
-export function newRun(question, scope, province) {
-  return { id: `${Date.now()}`, question, scope, province, startedAt: Date.now(), ...EMPTY_RUN };
+// `where` (lib/where.js): what it searches; `province`: whose view the colours take, null for all of Canada.
+export function newRun(question, where) {
+  const province = where.province === "all" ? null : where.province;
+  return { id: `${Date.now()}`, question, where, province, startedAt: Date.now(), ...EMPTY_RUN };
 }
 
 // `at` = when the event arrived (ms); progress timing is measured client-side.
@@ -70,7 +76,7 @@ function settleRelations(run, at) {
 
 // A precomputed demo (GET /api/demos/{id}) replayed into a finished run.
 export function demoRun(bundle) {
-  const run = newRun(bundle.question, bundle.scope, bundle.kind === "local" ? bundle.province : null);
+  const run = newRun(bundle.question, whereFor(bundle.scope !== "all" ? bundle.province : null));
   const replayed = bundle.events.reduce((r, ev) => applyEvent(r, ev, r.startedAt), run);
   return { ...replayed, demo: { builtAt: bundle.built_at, model: bundle.model, totalS: bundle.total_s, queryId: bundle.query_id } };
 }

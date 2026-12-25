@@ -1,5 +1,5 @@
 // Active filters as removable chips, "Clear all", and the optional "Colour by" switch.
-// Shared by Sources, Outcomes and Timeline; the filter itself lives in run.filter.
+// The filter itself lives in run.filter, shared with the Case Hub.
 import { FACET_TITLE, facetCounts, facetLabel } from "../lib/cases.js";
 import FilterPick from "./FilterPick.jsx";
 import { Segmented } from "./primitives.jsx";

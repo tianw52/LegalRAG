@@ -4,8 +4,8 @@
 // reporting page errors.
 //
 // Quick mode (default) stops the live run once retrieval-backed tabs render
-// (Overview progress, Sources reader, Timeline).  FULL=1 also waits for the
-// LLM views (What-if, Relations) and opens "under the hood" — slow with a
+// (search progress, Sources reader, Case Hub).  FULL=1 also waits for the
+// LLM views (facts, legal test) and opens "under the hood" — slow with a
 // local LLM.  The demo step needs data/demos/ (scripts/build_demos.py); its
 // Ask-panel question needs the LLM (ASK=0 skips it).
 //
@@ -100,7 +100,7 @@ try {
   await page.reload({ waitUntil: "networkidle0" });
   await shot(page, "01-login");
   await page.type(".login input", `Smoke Test ${Date.now() % 10000}`);
-  await page.click(".login .go-btn");
+  await page.click(".login .btn");
 
   console.log("2. onboarding");
   await waitText(page, "Where are you?");
@@ -110,45 +110,45 @@ try {
   await waitText(page, PROVINCE.replace(/^Explore /, ""));
   await shot(page, "02-onboarding-location");
   await clickText(page, "button", "Next");
-  await clickText(page, ".opt", "New to law");
+  await clickText(page, ".choice", "New to law");
   await shot(page, "03-onboarding-familiarity");
   await clickText(page, "button", "Next");
-  await clickText(page, ".opt", "specific situation");
+  await clickText(page, ".choice", "specific situation");
   await clickText(page, "button", "Next");
   await clickText(page, ".chip", "Employment");
   await shot(page, "04-onboarding-topics");
   await clickText(page, "button", "Start exploring");
 
   console.log("3. home");
-  await page.waitForSelector(".hero textarea");
-  await page.waitForSelector(".band .rows .rowlink"); // benchmark examples
+  await page.waitForSelector(".ask-box textarea");
+  await page.waitForSelector(".home-list .rowlink"); // benchmark examples
   await shot(page, "05-home");
 
   console.log("4. explore live (retrieval-backed tabs)");
-  await page.type(".hero textarea", QUESTION);
-  await page.click(".hero .go-btn");
-  await page.waitForSelector(".pp", { timeout: 60_000 });
+  await page.type(".ask-box textarea", QUESTION);
+  await page.click(".ask-row .btn");
+  await page.waitForSelector(".searching", { timeout: 60_000 });
   await shot(page, "06-overview-building");
-  await page.waitForSelector(".top-sources", { timeout: 300_000 });
+  await waitText(page, "Ready to open", 300_000);
   await tab(page, "Sources", "07-sources");
   await page.waitForSelector(".reader-text mark", { timeout: 60_000 });
-  await page.click(".doc-list li:nth-child(2) .doc-row");
+  await page.click(".case-rows li:nth-child(2) .case-row");
   await page.waitForSelector(".reader-text mark", { timeout: 60_000 });
   await shot(page, "08-sources-reader");
-  await tab(page, "Timeline", "09-timeline");
+  await tab(page, "Case Hub", "09-case-hub");
 
   if (FULL) {
     console.log(`5. LLM views (waiting up to ${WAIT_MS / 60000} min)…`);
-    await page.waitForSelector(".done-line", { timeout: WAIT_MS }).catch(async () => {
+    await page.waitForSelector(".progress", { hidden: true, timeout: WAIT_MS }).catch(async () => {
       await tab(page, "Overview", "10-overview-waiting");
       throw new Error("run did not finish");
     });
     await tab(page, "Overview", "10-overview-done");
-    await tab(page, "Fact Breakdown", "11-whatif");
-    await tab(page, "What-if Table", "11b-whatif-table");
-    await tab(page, "Relations", "12-relations");
-    await tab(page, "Overview", "10-overview-done");
-    await clickText(page, ".asked-meta .link", "Under the hood");
+    await clickText(page, ".over-side .link", "All facts and the legal test");
+    await page.waitForSelector(".facts-page");
+    await shot(page, "11-facts");
+    await clickText(page, ".strip .link", "Details");
+    await clickText(page, ".strip .link", "Under the hood");
     await page.waitForSelector(".drawer-body.trace .llm-call", { timeout: 30_000 });
     await shot(page, "13-trace");
     await page.keyboard.press("Escape");
@@ -156,23 +156,28 @@ try {
 
   console.log("6. precomputed example (demo)");
   await page.click(".topbar .new-q"); // New question
-  await page.waitForSelector(".band .rows .rowlink");
-  await page.click(".band .rows .rowlink");
-  await page.waitForSelector(".brief", { timeout: 60_000 });
-  const demo = await page.$(".done-line");
-  console.log(demo ? "  demo replayed (no progress panel)" : "  no demo bundle — ran live");
+  await page.waitForSelector(".home-list .rowlink");
+  await clickText(page, ".home-list .tab, .home-list button", "Examples");
+  await page.click(".home-list .rowlink");
+  await page.waitForSelector(".gist, .searching", { timeout: 60_000 });
+  const demo = await page.$(".gist");
+  console.log(demo ? "  demo replayed (no search progress)" : "  no demo bundle — ran live");
   await shot(page, "14-demo-overview");
   if (demo) {
-    const answer = await page.$(".narrow .ans");
-    if (answer) {
-      await clickText(page, ".narrow .ans", "Not true");
-      await shot(page, "15-demo-narrow-answered");
+    if (await page.$(".quick .pill")) {
+      await clickText(page, ".quick .pill", "No");
+      await shot(page, "15-demo-quick-answered");
     }
-    await tab(page, "Fact Breakdown", "16-demo-whatif");
-    await tab(page, "What-if Table", "16b-demo-whatif-table");
-    await tab(page, "Relations", "17-demo-relations");
-    await tab(page, "Sources", "18-demo-sources");
-    if (!(await page.$(".chat:not([hidden])"))) await page.click(".ask-btn");
+    await clickText(page, ".over-side .link", "All facts and the legal test");
+    await page.waitForSelector(".facts-page");
+    await shot(page, "16-demo-facts");
+    await tab(page, "Similar cases", "17-demo-similar");
+    await tab(page, "Case Hub", "18-demo-case-hub");
+    await clickText(page, ".hub-card .link", "Keep");
+    await tab(page, "My board", "18b-demo-board");
+    await page.waitForSelector(".board-card");
+    await tab(page, "Sources", "18c-demo-sources");
+    await page.click(".ask-rail");
     await page.waitForSelector(".chat:not([hidden])");
     await shot(page, "19-demo-ask-panel");
     if (ASK) {

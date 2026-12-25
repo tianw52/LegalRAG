@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, exploreStream } from "../api.js";
 import { applyEvent, demoRun, newRun } from "./exploration.js";
+import { whereRequest } from "./where.js";
 import { forgetRuns, readRuns, sessionArea, writeRuns } from "./savedRuns.js";
 
 const SAVE_AFTER_MS = 400;
@@ -37,14 +38,14 @@ export function useExplorations(userId = null, activeId = null) {
   );
 
   const explore = useCallback(
-    (question, scope = "profile", province = null) => {
+    (question, where) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      const run = newRun(question, scope, province);
+      const run = newRun(question, where);
       setRuns((rs) => [...rs, run]);
       exploreStream(
-        { question, userId, scope },
+        { question, userId, where: whereRequest(where) },
         (ev) => updateRun(run.id, (r) => applyEvent(r, ev)),
         controller.signal
       ).catch((e) => {

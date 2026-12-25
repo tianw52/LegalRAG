@@ -1,14 +1,19 @@
-// What-if facts (fact_toggle view) and the user's answers to them.
-// run.answers[factId] = "yes" | "no" | "unsure" is shared by the Overview's
-// "Help narrow it down" and the What-if toggles.
-
+// The facts the answer turns on (fact_toggle view) and the user's answers to them.
+// run.answers[factId] = "yes" | "no" | "unsure" is shared by the Overview, the facts page
+// and the legal test (lib/legalTest.js).
 import { cleanDetail } from "./outline.js";
 
-export const FACT_STATUS = {
-  stated: { label: "You said", color: "var(--ink)" },
-  assumed: { label: "We assumed", color: "var(--federal)" },
-  unknown: { label: "Not mentioned", color: "var(--local)" },
-};
+export const FACT_KEY = [
+  { key: "said", label: "You said" },
+  { key: "assumed", label: "Assumed" },
+  { key: "unsure", label: "Not sure" },
+];
+
+export const FACT_ANSWERS = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+  { value: "unsure", label: "Not sure" },
+];
 
 export function runFacts(run) {
   const names = Object.fromEntries((run?.evidence || []).map((e) => [e.evidence_id, e]));
@@ -17,17 +22,17 @@ export function runFacts(run) {
     if_changed: cleanDetail(f.if_changed, names) }));
 }
 
-export function offLabel(facts, answers) {
-  const off = facts.filter((f) => factIsOff(f, answers));
-  const denied = off.filter((f) => answers[f.id] === "no").length;
-  if (off.length && !denied) return "you did not mention";
-  if (off.length && denied === off.length) return "you marked as not true";
-  return "not true or not mentioned";
+// {value, from, text}: what we take the fact to be, and who says so.
+export function factState(fact, answers = {}) {
+  const a = answers[fact.id];
+  const value = a || (fact.status === "unknown" ? "unsure" : "yes");
+  if (value === "unsure") return { value, from: "unsure", text: "Not sure" };
+  const from = a || fact.status === "stated" ? "said" : "assumed";
+  return { value, from, text: `${from === "said" ? "You said" : "Assumed"} ${value}` };
 }
 
-// Off = "what if this were not true".  Unanswered facts the user never
-// mentioned start off, so their consequence is visible.
-export function factIsOff(fact, answers) {
-  const a = answers[fact.id];
-  return a === "no" || ((a == null || a === "unsure") && fact.status === "unknown");
+// Facts worth asking about first: the ones nobody has settled.
+export function openFacts(facts, answers = {}) {
+  return facts.filter((f) => f.status !== "stated" && !answers[f.id])
+    .sort((a, b) => (a.status === "unknown" ? 0 : 1) - (b.status === "unknown" ? 0 : 1));
 }

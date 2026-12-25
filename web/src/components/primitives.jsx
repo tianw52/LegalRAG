@@ -1,44 +1,7 @@
 // Small presentational building blocks shared across pages and tabs.
-import { GROUP_COLOR, GROUP_LABEL, GROUP_ORDER } from "../lib/jurisdiction.js";
 
 export function Dot({ color, size = 8 }) {
   return <i className="dot" style={{ width: size, height: size, background: color }} />;
-}
-
-// Legend of jurisdiction groups (local / federal / other / unknown).
-export function JurisdictionLegend({ groups = GROUP_ORDER, labels = GROUP_LABEL }) {
-  return (
-    <div className="legend">
-      {groups.map((g) => (
-        <span key={g}>
-          <Dot color={GROUP_COLOR[g]} />
-          {labels[g]}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// Proportional horizontal bar: parts = [{value, color}].
-export function SplitBar({ parts, height = 12, maxWidth }) {
-  const shown = parts.filter((p) => p.value > 0);
-  return (
-    <div className="splitbar" style={{ height, maxWidth }} aria-hidden="true">
-      {shown.map((p, i) => (
-        <i key={i} style={{ flex: p.value, background: p.color }} />
-      ))}
-    </div>
-  );
-}
-
-// Large toggle switch; `checked` = fact assumed true.
-export function Switch({ checked, onChange, label }) {
-  return (
-    <label className="sw" title={label}>
-      <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} />
-      <span />
-    </label>
-  );
 }
 
 // Text-only segmented control (underline marks the active option).

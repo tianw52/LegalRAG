@@ -1481,3 +1481,29 @@ One set of rules for every mark, labelled on each screen that uses it:
   sentence on what it does.
 
 Not implemented in `web/`.
+
+## 2026-12-24 (cont.): Row I built in `web/`
+
+The chosen design now runs from login to My board. Structure and conventions: `web/README.md`.
+
+**Backend, small additions**
+- `POST /api/explore` and `/api/chat` take `where` (jurisdiction, federal, cases, laws), so one question can search
+  something other than the profile's province.
+- Legal test questions carry `fact_id` and `fact_answer`, so a fact and its question share one answer.
+  **Saved demos lack them** until `python scripts/build_demos.py --force` runs with the LLM; until then their facts
+  and legal test are answered separately.
+
+**Web**
+- **Home:** what to search on the left, the collection as beads on a raised map of Canada on the right (three.js,
+  146 KB gzipped, loaded on demand; a flat map without WebGL). The same map shows the search progress, out of 100%.
+- **Tabs:** Overview, Similar cases, Sources, Case Hub, My board. The facts and the legal test are one page, opened from the Overview.
+- **Case Hub** replaces Case profile, Case map, Timeline and Outcomes; My board replaces "From chat".
+- **Dropped:** the "Most cited" and "Who against whom" charts, and the What-if table.
+- **Ask panel** is closed at first; a bar at the right edge opens it. Charts are drawn in the reply, with Keep and Enlarge.
+- Styles: 288 unused rules removed; body text 16px, nothing under 14px.
+- Fixed on the way: Sources could open just before its case list arrived and say "No case matches".
+
+**Checked** against a stand-in API that replays the saved demos: 122 web tests, 381 Python tests, the production build,
+`npm run smoke` with `FULL=1`, and the pages at 375, 768, 1024 and 1440 px wide.
+**Not checked:** a run with the real search and LLM. The bead map places federal cases by `origin`, which the laptop
+and live indexes do not have yet (see "`origin` on the case cards" above).

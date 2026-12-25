@@ -1,4 +1,4 @@
-// P2: where the retrieved passages sit inside one document.  A track from the start
+// Where the retrieved passages sit inside one document.  A track from the start
 // (left) to the end (right) of the text, one tick per passage shaded by its own band
 // (strong ink, related grey, weak light), so a case that only matches in its headnote
 // or list of authorities shows at a glance.  positions: lib/profile.js passagePositions().

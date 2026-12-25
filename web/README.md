@@ -12,8 +12,12 @@ npm run smoke    # headless Chrome end-to-end test → ../logs/ui-smoke/*.png (F
 
 ## Structure
 
-Design: "LegalRAG Explorer Redesign" canvas (paper ground, ink type, one hot accent,
-condensed display caps, mono labels). Tokens and all styles: `src/theme.css`.
+Design: row I of the "LegalRAG Explorer" canvas (paper ground, ink type, condensed display caps).
+Tokens and all styles: `src/theme.css`. Body text is 16px, nothing is under 14px.
+
+One set of marks everywhere, labelled with `<Legend>`: colour = jurisdiction (orange your province,
+blue federal, purple other, grey not searched or not in the sources), circle = case, square = law,
+black ring = selected, black diamond = the question.
 
 ```
 src/
@@ -24,22 +28,37 @@ src/
   pages/
     Login.jsx            dev-only name login
     Onboarding.jsx       one question per step: province tile map, familiarity, goal, topics
-    Home.jsx             ask, example questions (precomputed demos), this session's explorations
-    Exploration.jsx      header tabs (locked until ready), progress line, Ask panel beside the tabs
+    Home.jsx             ask, choose what to search (jurisdiction, federal, cases, laws), own searches and
+                         examples; the collection as beads on a map of Canada
+    Exploration.jsx      tabs (locked until ready), question strip, Ask panel or its rail beside the tabs
   tabs/                  one per exploration tab; all read the same run state
-    OverviewTab.jsx      you asked · progress · topic + summary + top sources · narrow it down · tab cards · follow-ups
-    WhatIfTab.jsx        fact toggles ("If not →"), shared with the Overview's answers
-    SourcesTab.jsx       case hub: facets (shared run.filter), relevance strip + case table (sortable header; length bar, where the matches are), CaseReader
-    ProfileTab.jsx       case profile: length, court ladder, statutes in common, most cited, who against whom (filters and colours shared)
-    OutcomesTab.jsx      how the courts decided: bars per outcome group / court level / jurisdiction / decade, segments = who succeeded; click a segment → its cases, filter Sources, ask
-    TimelineTab.jsx      relevance over time: year × relevance scatter with band lines; drag across years to filter
-    RelationsTab.jsx     planner-chosen maps (0–3) via the Demo renderers
+    OverviewTab.jsx      search progress, then: short answer, sources by match, quick questions, what could change it
+    FactsPage.jsx        facts beside the legal test, sharing their answers; opened from the Overview, no tab of its own
+    CorpusMapTab.jsx     Similar cases: every document by topic, near the question or the whole collection
+    SourcesTab.jsx       facets (shared run.filter), relevance strip + case table (sortable header; length bar, where the matches are), CaseReader
+    HubTab.jsx           Case Hub: year, jurisdiction, court, outcome, length, laws in common; a click filters them all
+    BoardTab.jsx         My board: charts, quotes and cases kept with "Keep"; copy or print
   components/            reusable UI
-    AppHeader.jsx        top bar; ProfileControls (province pill + account menu)
-    ProgressPanel.jsx    build progress per stage + "ready now" links (Overview while building)
-    ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers, Stop, Copy; stays mounted while closed
+    AppHeader.jsx        top bar; ProfileControls (account menu)
+    Brand.jsx            wordmark
+    TabNav.jsx           the tabs, each with a one-line tip on hover and focus
+    QuestionStrip.jsx    the question, what was searched, "Change search", "Under the hood"
+    SearchProgress.jsx   progress out of 100% beside the bead map; tabs that are ready to open
+    Legend.jsx           one legend style for every page
+    KeepButton.jsx       puts something on My board, or takes it off
+    FactRows.jsx         FactDot and FactLegend (you said, assumed, not sure)
+    LegalTest.jsx        the legal test as a tree that follows the answers; small version for the Overview
+    HubChart.jsx         one Case Hub chart, on the hub or as kept on My board
+    ViewBody.jsx         draws any chart or map a view holds
+    StatsChart.jsx, VegaChart.jsx  charts the chat makes: counts as bars, and Vega-Lite specs
+    ViewDialog.jsx       one chart large, with the sources behind the part you click
+    AskRail.jsx          the closed Ask panel: a narrow bar at the right edge
+    ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers, charts in the reply (Keep, Enlarge), Stop, Copy; stays mounted while closed
+    map/BeadMap.jsx      one bead per document on a raised map; flat map without WebGL
+    map/beadScene.js     the three.js scene, loaded on demand
+    map/FederalStrip.jsx federal documents of no single province, flat under the map
     ProvinceTiles.jsx    tile map of Canada (onboarding picker)
-    primitives.jsx       Dot, JurisdictionLegend, SplitBar, Switch, Segmented, SourceLinks, Pending, TabHead, Skeleton
+    primitives.jsx       Dot, Segmented, SourceLinks, Pending, Skeleton, …
     HighlightedText.jsx  document text with passages marked by char offsets (shaded by band) + decision quote; minimap marks
     DemoViz.jsx          agent-built views: comparisons and concept maps by the Demo renderers (window.VizRenderers), the rest by OutlineView
     OutlineView.jsx      legal tests, rules and sequences as numbered steps with their sources beside them; branches fold
@@ -53,17 +72,12 @@ src/
     FilterBar.jsx        relevance, jurisdiction and court level dropdowns, chips for other active filters, "Colour by" switch
     FilterPick.jsx       one filter dropdown; choices without cases stay in the list, greyed out
     FacetList.jsx        one facet as clickable count bars (select / clear)
-    ColorLegend.jsx      legend of the shared "Colour by", only the colours present
-    charts/StackedBar.jsx     bar split into segments by count, n shown, clickable segments
     charts/RelevanceStrip.jsx one tick per case (height = relevance), band lines, weak faded
     charts/MatchPositions.jsx where a case's passages sit in its text, ticks shaded by band (Sources table)
-    charts/LengthStrip.jsx    dot per case on a log scale of words, median tick
-    charts/CourtLadder.jsx    court levels in hierarchy order, a square per decision
-    charts/StatuteBars.jsx    statutes named by ≥ 2 cases, ranked bars, click to filter
-    charts/MostCited.jsx      cases cited by the others, ranked, rows open to the citing cases; CaseLink
-    charts/PartyGrid.jsx      first- v. second-named party type, 4 × 4 counts, click to filter
-    charts/YearRelevance.jsx  year × relevance scatter with a drag-to-filter year brush
-    charts/ChartTip.jsx       the box beside the pointer: name, court, year and one value (Timeline, Length, Relevance, map)
+    charts/PlaceMap.jsx       sources by jurisdiction: a bubble per province and colour, click to filter
+    charts/DecadeDots.jsx     a column per decade, a dot per source, better matches higher
+    charts/NearbyMap.jsx      the Similar cases map
+    charts/ChartTip.jsx       the box beside the pointer: name, court, year and one value (Relevance, map)
     charts/ChartDot.jsx       one dot that works with the keyboard and a screen reader
     charts/useDots.js         which dot is nearest to the pointer, for pointing and for clicking
     charts/useWidth.js        element width via ResizeObserver, for SVG charts drawn at real size
@@ -73,22 +87,30 @@ src/
     useNav.js            hook: page, exploration and tab as steps in the browser history
     exploration.js       run state + applyEvent() reducer (with arrival times) + demoRun() replay
     progress.js          stages, % and tab readiness derived from a run's milestones
-    facts.js             fact statuses + answers ↔ What-if toggles
+    facts.js             fact statuses + answers
     tabs.js              tab ids and labels
-    stats.js             derived numbers (documents, group counts, year span, counts for the Home page)
-    cases.js             cases of a run + facets, filters (incl. statute, parties, years), counts, colours, legends, outcome labels (cases.test.js)
-    profile.js           data for the Case profile charts, citation links, passage positions (profile.test.js)
+    stats.js             documents and passages of a run
+    cases.js             cases of a run + facets, filters, counts, colours, legends, outcome labels (cases.test.js)
+    profile.js           statutes in common, citation links, passage positions (profile.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout
     selection.js         selection model for diagram items
     storage.js           localStorage wrappers that never throw
     listKeys.js          which choice a key goes to in a filter dropdown (listKeys.test.js)
     outline.js           trees and sequences as nested steps: answers per branch, sources, clean text (outline.test.js)
     canadaMap.js         outlines of the provinces, written by scripts/canada_map.mjs
-    places.js            Case map: place of a source, counts, what a place means (places.test.js)
+    beadMap.js           where each document's bead sits on the map of Canada (beadMap.test.js)
+    where.js             what a question searches: jurisdiction, federal law, cases, laws (where.test.js)
+    hub.js               the Case Hub's charts and their rows (hub.test.js)
+    legalTest.js         the legal test as a tree that follows the answers (legalTest.test.js)
+    board.js             items kept on My board, and their text for Copy (board.test.js)
+    excerpt.js           the start of a passage as a quote
+    useCorpusMap.js      hook: every document with its place, fetched once
+    useNearQuestion.js   hook: the same, with the question's place
     authority.js         how binding a source is for the user's province; same rules as explore/authority.py,
                          both tested on tests/fixtures/authority_cases.json (authority.test.js)
     coverage.js          note when the collection holds little law from the user's province (coverage.test.js)
     chatText.js          a chat answer as paragraphs, lists, headings and tables; source names; text for Copy (chatText.test.js)
+    chatSteps.js         the steps a chat answer reports while it runs (chatSteps.test.js)
     chatScroll.js        where the chat scrolls to, and when the reader has taken over (chatScroll.test.js)
     useKept.js           hook: state of a map (chosen step, folded branches, chosen map) that survives leaving the tab
     useFitBelow.js       hook: how much of the page is above a sticky panel, so the panel fits the screen
@@ -118,7 +140,7 @@ Unit tests for the framework-free logic: `npm test` (Node's built-in runner, `sr
   Add it to `catalog:` in `legalrag/prompts/explore_views.yaml` and to `ADHOC_OUTPUTS` in
   `legalrag/explore/schemas.py`.
 - **Per-run UI state lives on the run** (`run.answers`, `run.chat`, `run.filter`,
-  `run.colorBy`), changed through `updateRun(fn)`, so it survives tab switches and
+  `run.colorBy`, `run.where`, `run.board`), changed through `updateRun(fn)`, so it survives tab switches and
   reopening an exploration. Runs saved before a field existed lack it: read it as
   `run.filter || {}`.
 - **The Ask panel follows what you look at.** Tabs report their selection with

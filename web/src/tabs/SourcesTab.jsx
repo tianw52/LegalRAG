@@ -8,8 +8,8 @@
 //           weak cases faded
 //   right   CaseReader: the focused case's card, outcome, cites / cited by and full text
 //
-// Filters live on the run (run.filter, run.colorBy) so the Outcomes and Timeline
-// tabs share them.  Relevance = best passage score; bands are the question's own
+// Filters live on the run (run.filter, run.colorBy) so the Case Hub
+// shares them.  Relevance = best passage score; bands are the question's own
 // (lib/cases.js).  Old demos without cards or bands still render.
 import { useRef, useState } from "react";
 import CaseReader from "../components/CaseReader.jsx";
@@ -37,7 +37,7 @@ const SORT = {
 };
 
 export default function SourcesTab({
-  run, province, provinceLabel, focusId, setFocusId, jump, filter, setFilter, colorBy, setColorBy,
+  run, province, provinceLabel, focusId, setFocusId, jump, filter, setFilter, colorBy, setColorBy, isKept, onKeep,
 }) {
   const [order, setOrder] = useState("relevance");
   const listRef = useRef(null);
@@ -127,7 +127,8 @@ export default function SourcesTab({
           question={run.query?.reformulated || run.question} runDocs={new Set(cases.map((c) => c.doc_id))}
           passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
           links={links} colorFor={colorFor} onOpenCase={openCase} jump={jump} onBack={backToList}
-          hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})} />
+          hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})}
+          isKept={isKept} onKeep={onKeep} />
       </div>
     </>
   );
@@ -144,8 +145,8 @@ function SortHead({ id, label, order, setOrder }) {
 }
 
 // One table row: relevance (number + bar), case (name + citation), court and level,
-// year, length (words + log-scale mini bar, P1), outcome chip, where the passages sit in
-// the text (P2).  The open row lists its passages.
+// year, length (words + log-scale mini bar), outcome chip, where the passages sit in
+// the text.  The open row lists its passages.
 function CaseRow({ c, on, focusId, color, weight, setFocusId, bands, positions }) {
   const words = c.card?.word_count;
   const isCase = c.doc_type === "case";
