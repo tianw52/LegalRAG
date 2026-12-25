@@ -35,7 +35,7 @@ src/
     OverviewTab.jsx      search progress, then: short answer, sources by match, quick questions, what could change it
     FactsPage.jsx        facts beside the legal test, sharing their answers; opened from the Overview, no tab of its own
     CorpusMapTab.jsx     Similar cases: every document by topic, on a map to drag and zoom
-    SourcesTab.jsx       short list (best match or newest) beside CaseReader; filters shared through run.filter
+    SourcesTab.jsx       filters (shared run.filter), relevance strip + case table (sortable header; length bar, where the matches are), CaseReader
     HubTab.jsx           Case Hub: year, jurisdiction, court, outcome, length, laws in common; a click filters them all
     BoardTab.jsx         My board: charts, quotes and cases kept with "Keep"; copy or print
   components/            reusable UI
@@ -71,6 +71,9 @@ src/
     Meta.jsx             metadata row (court, year, citation, …) spaced by CSS gap; no dot dividers
     FilterBar.jsx        relevance, jurisdiction and court level dropdowns, chips for other active filters, "Colour by" switch
     FilterPick.jsx       one filter dropdown; choices without cases stay in the list, greyed out
+    OutcomeChip.jsx      a case's outcome: the court's words, coloured by who succeeded
+    charts/RelevanceStrip.jsx one tick per case (height = relevance), band lines, weak faded
+    charts/MatchPositions.jsx where a case's passages sit in its text, ticks shaded by band (Sources table)
     charts/PlaceMap.jsx       sources by jurisdiction: a bubble per province and colour, click to filter
     charts/YearDots.jsx       a dot per source over the years; 1 to 50 years a column, whichever fits; better matches higher
     charts/NearbyMap.jsx      the Similar cases map
@@ -88,7 +91,7 @@ src/
     tabs.js              tab ids and labels
     stats.js             documents and passages of a run
     cases.js             cases of a run + facets, filters, counts, colours, legends, outcome labels (cases.test.js)
-    profile.js           statutes in common, citation links (profile.test.js)
+    profile.js           statutes in common, citation links, passage positions (profile.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout
     selection.js         selection model for diagram items
     storage.js           localStorage wrappers that never throw
