@@ -121,6 +121,8 @@ class StructuredQuery(BaseModel):
     date_to: date | None = None
     # Set from the user profile (not the LLM): match any of these jurisdictions
     jurisdiction_filter: list[str] | None = None
+    # Set on the Home page: cases, laws, or both (None)
+    doc_type_filter: list[str] | None = None
 
 
 class RetrievedChunk(BaseModel):

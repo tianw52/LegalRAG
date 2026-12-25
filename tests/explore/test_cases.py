@@ -126,3 +126,9 @@ def test_chat_passages_put_viewed_case_first_and_cap():
     assert all(p.doc_id == "B" for p in got)                 # B has exactly 20 passages
     assert [p.rank for p in got] == sorted(p.rank for p in got)
     assert chat_passages(evidence, "the overview", limit=3)[0].evidence_id == "e1"
+
+
+def test_compact_card_keeps_the_one_province_a_federal_case_came_from():
+    assert compact_card({"origin": {"provinces": ["ON"], "basis": "appeal"}})["origin"] == "ON"
+    assert compact_card({"origin": {"provinces": ["ON", "QC"], "basis": "hearing"}})["origin"] is None
+    assert compact_card({})["origin"] is None  # cards before version 4

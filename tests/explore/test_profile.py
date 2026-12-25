@@ -1,6 +1,6 @@
 """Profile options (explore_policy.yaml) and location → jurisdiction filter."""
 
-from legalrag.explore.profile import filter_province, profile_options
+from legalrag.explore.profile import UserProfile, Where, filter_province, profile_options
 from legalrag.ingestion.canlegal_loader import _court_config
 
 
@@ -24,3 +24,19 @@ def test_filter_province() -> None:
     assert filter_province("BC") == "BC"
     for code in ("all", "outside", "undisclosed", "", "XX"):
         assert filter_province(code) is None
+
+
+def test_where_sets_what_is_searched() -> None:
+    always = ["federal", "unknown"]
+    assert Where(province="AB").jurisdictions(always) == ["AB", "federal", "unknown"]
+    assert Where(province="AB", federal=False).jurisdictions(always) == ["AB", "unknown"]
+    assert Where(province="all").jurisdictions(always) is None
+    without_federal = Where(province="all", federal=False).jurisdictions(always)
+    assert "federal" not in without_federal and {"BC", "NU", "unknown"} <= set(without_federal)
+
+
+def test_where_replaces_the_province_of_the_profile_for_one_run() -> None:
+    profile = UserProfile(user_id="u", display_name="U", province="BC", familiarity="some")
+    assert Where(province="ON").profile(profile).province == "ON"
+    assert profile.province == "BC"
+    assert Where(province="ON").profile(None) is None

@@ -322,7 +322,7 @@ async def make_graph(deps: ChatDeps, kind: str, title: str, focus: str, evidence
     view.source = "chat"
     deps.new_views.append(view)
     deps.emit({"event": "view_added", "view": view.model_dump()})
-    msg = (f"Graph “{title}” ({kind}) is now shown to the user in the From chat tab "
+    msg = (f"Graph “{title}” ({kind}) is now shown to the user under your answer "
            f"({view.audit['backed_items']} items with sources, {view.audit['unbacked_items']} hidden). "
            "Briefly say what it shows; do not repeat it item by item.")
     _record(deps, "make_graph", args, f"{view.view_id} backed={view.audit['backed_items']}")
@@ -388,7 +388,7 @@ async def make_chart(deps: ChatDeps, field_name: str, chart: str | None = None, 
     deps.new_views.append(view)
     deps.emit({"event": "view_added", "view": view.model_dump()})
     _record(deps, "make_chart", {**args, "drawn": chart_type}, text)
-    return (f"Chart “{view.title}” is now shown in the From chat tab. Exact counts (quote these numbers, "
+    return (f"Chart “{view.title}” is now shown under your answer. Exact counts (quote these numbers, "
             f"do not compute your own): {text}")
 
 
@@ -436,7 +436,7 @@ async def design_chart(deps: ChatDeps, x: str, y: str | None = None, color: str 
     deps.new_views.append(view)
     deps.emit({"event": "view_added", "view": view.model_dump()})
     _record(deps, "design_chart", {**args, "drawn": chart["mark"]}, chart["text"])
-    return (f"Chart “{view.title}” is now shown in the From chat tab. Exact values (quote these numbers, "
+    return (f"Chart “{view.title}” is now shown under your answer. Exact values (quote these numbers, "
             f"do not compute your own): {chart['text']}")
 
 

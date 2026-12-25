@@ -40,7 +40,7 @@ Band = Literal["strong", "related", "weak"]
 # Card fields the app reads (legalrag/ingestion/case_cards.py); the rest stays in the index.
 CARD_FIELDS = [
     "court_level", "outcome", "parties", "word_count", "char_count", "decision_date", "registry",
-    "statutes", "cited_cases", "cited_in_corpus", "self_represented", "disposition_hint", "card_version",
+    "statutes", "cited_cases", "cited_in_corpus", "self_represented", "disposition_hint", "card_version", "origin",
 ]
 
 
@@ -133,6 +133,7 @@ def compact_card(source: dict[str, Any], question_ids: set[str] | frozenset[str]
     * ``statutes``: every statute the card keeps (≤15), ranked by mentions +
       references, as ``{"key", "label"}``; the key ("name|jurisdiction") is what
       the Case profile's "statutes in common" chart counts and filters on.
+    * ``origin``: the province a federal case came from; None when there is no single one.
     * ``cited_count``: neutral citations found in the text.
     * ``cites``: doc_ids of *this question's* cases the card cites (the corpus
       links limited to ``question_ids``), for the "most cited" list and the
@@ -142,6 +143,8 @@ def compact_card(source: dict[str, Any], question_ids: set[str] | frozenset[str]
     statutes = sorted(source.get("statutes") or [],
                       key=lambda s: -((s.get("mentions") or 0) + (s.get("references") or 0)))
     card["statutes"] = [{"key": s.get("key") or s["name"], "label": s.get("label") or s["name"]} for s in statutes]
+    provinces = (source.get("origin") or {}).get("provinces") or []
+    card["origin"] = provinces[0] if len(provinces) == 1 else None
     card["cited_count"] = len(source.get("cited_cases") or [])
     card["cites"] = [d for d in source.get("cited_in_corpus") or [] if d in question_ids]
     return card
