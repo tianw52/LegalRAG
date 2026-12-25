@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legalAid, lawyerPrep, lawyerText } from "./lawyer.js";
+import { lawyerPrep, lawyerText } from "./lawyer.js";
 
 const run = {
   question: "Can I get my deposit back?",
@@ -31,6 +31,4 @@ test("the text holds the question, the list and the sources", () => {
 test("an exploration without these parts still works", () => {
   assert.deepEqual(lawyerPrep({ question: "q", views: {}, answers: {} }).questions, []);
   assert.equal(lawyerText({ question: "q", views: {}, answers: {} }), "My question: q");
-  assert.equal(legalAid("BC").name, "Legal Aid BC");
-  assert.equal(legalAid("NU"), null);
 });

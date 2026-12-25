@@ -1,26 +1,6 @@
 import { runFacts } from "./facts.js";
 import { runDocuments } from "./stats.js";
 
-const LEGAL_AID = {
-  BC: ["Legal Aid BC", "https://legalaid.bc.ca/"],
-  AB: ["Legal Aid Alberta", "https://www.legalaid.ab.ca/"],
-  SK: ["Legal Aid Saskatchewan", "https://legalaid.sk.ca/"],
-  MB: ["Legal Aid Manitoba", "https://www.legalaid.mb.ca/"],
-  ON: ["Legal Aid Ontario", "https://www.legalaid.on.ca/"],
-  QC: ["Commission des services juridiques", "https://www.csj.qc.ca/"],
-  NB: ["New Brunswick Legal Aid", "https://www.legalaid-aidejuridique-nb.ca/"],
-  NS: ["Nova Scotia Legal Aid", "https://www.nslegalaid.ca/"],
-  PE: ["Prince Edward Island Legal Aid", "https://www.princeedwardisland.ca/en/information/justice-and-public-safety/legal-aid"],
-  NL: ["Legal Aid NL", "https://www.legalaid.nl.ca/"],
-  YT: ["Yukon Legal Aid", "https://www.yukonlegalaid.ca/"],
-  NT: ["Legal Aid Northwest Territories", "https://www.justice.gov.nt.ca/en/legal-aid/"],
-};
-
-export function legalAid(province) {
-  const found = LEGAL_AID[province];
-  return found ? { name: found[0], url: found[1] } : null;
-}
-
 const MAX_FACTS = 5;
 const MAX_SOURCES = 3;
 

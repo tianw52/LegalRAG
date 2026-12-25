@@ -12,7 +12,7 @@ import { excerpt } from "../lib/excerpt.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { FACT_ANSWERS, factState, openFacts, runFacts } from "../lib/facts.js";
 import { GROUP_COLOR } from "../lib/jurisdiction.js";
-import { lawyerPrep, lawyerText, legalAid } from "../lib/lawyer.js";
+import { lawyerPrep, lawyerText } from "../lib/lawyer.js";
 import { OUTSIDE, missedNearby } from "../lib/nearby.js";
 import { useNearQuestion } from "../lib/useNearQuestion.js";
 
@@ -241,7 +241,6 @@ function NextSteps({ run, province, onExplore }) {
   const [copied, setCopied] = useState("");
   const asks = run.plan?.follow_up_questions || [];
   const { questions, facts } = lawyerPrep(run);
-  const aid = legalAid(province);
   if (!asks.length && !questions.length) return null;
   const copy = () => navigator.clipboard.writeText(lawyerText(run))
     .then(() => setCopied("Copied"), () => setCopied("Couldn't copy"));
@@ -271,7 +270,6 @@ function NextSteps({ run, province, onExplore }) {
           <p>
             <button type="button" className="pill" onClick={copy}>Copy this list</button> <span role="status">{copied}</span>
           </p>
-          {aid && <p>If you can't afford a lawyer, start with <a href={aid.url} target="_blank" rel="noreferrer">{aid.name} ↗</a>.</p>}
         </details>
       )}
     </section>
