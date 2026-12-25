@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerOf, answerPatch, layoutTest, testPath, testTree } from "./legalTest.js";
+import { answerOf, answerPatch, testPath, testTree } from "./legalTest.js";
 
 const q = (id, parent, edge_label, more = {}) => ({ id, parent, edge_label, label: `${id}?`, node_type: "question", evidence_ids: ["e1"], ...more });
 const end = (id, parent, edge_label, label = id) => ({ ...q(id, parent, edge_label), label, node_type: "outcome", outcome: "allowed" });
@@ -36,12 +36,4 @@ test("a conclusion that points back to a question leads there", () => {
   const { reached, end: at } = testPath(again, { facts, answers: { f1: "yes" } });
   assert.equal(at.item.id, "q2");
   assert.ok(reached.has("no1"));
-});
-
-test("the next question is below, everything else to the right, and no two share a place", () => {
-  const { cells, cols, rows } = layoutTest(roots);
-  const at = Object.fromEntries(cells.map((c) => [c.node.item.id, [c.col, c.row]]));
-  assert.deepEqual(at, { q1: [0, 0], q2: [0, 1], no1: [2, 0], yes2: [1, 1], no2: [0, 2] });
-  assert.equal(new Set(cells.map((c) => `${c.col},${c.row}`)).size, cells.length);
-  assert.deepEqual([cols, rows], [3, 3]);
 });

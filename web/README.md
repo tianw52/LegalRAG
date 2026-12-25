@@ -13,7 +13,7 @@ npm run smoke    # headless Chrome end-to-end test → ../logs/ui-smoke/*.png (F
 ## Structure
 
 Design: row I of the "LegalRAG Explorer" canvas (paper ground, ink type, condensed display caps).
-Tokens and all styles: `src/theme.css`. Body text is 16px, nothing is under 14px.
+Tokens and all styles: `src/theme.css`. Nothing is under 16px. `--rule` starts a section, `--edge` surrounds a card, hairlines only separate list rows.
 
 One set of marks everywhere, labelled with `<Legend>`: colour = jurisdiction (orange your province,
 blue federal, purple other, grey not searched or not in the sources), circle = case, square = law,
@@ -48,6 +48,7 @@ src/
     KeepButton.jsx       puts something on My board, or takes it off
     FactRows.jsx         FactDot and FactLegend (you said, assumed, not sure)
     LegalTest.jsx        the legal test as a tree that follows the answers; small version for the Overview
+    TreeDiagram.jsx      boxes joined by lines, top down (legal test, rules); places from lib/tree.js
     HubChart.jsx         one Case Hub chart, on the hub or as kept on My board
     ViewBody.jsx         draws any chart or map a view holds
     StatsChart.jsx, VegaChart.jsx  charts the chat makes: counts as bars, and Vega-Lite specs
@@ -61,8 +62,9 @@ src/
     ProvinceTiles.jsx    tile map of Canada (onboarding picker)
     primitives.jsx       Dot, Segmented, SourceLinks, Pending, Skeleton, …
     HighlightedText.jsx  document text with passages marked by char offsets (shaded by band) + decision quote; minimap marks
-    DemoViz.jsx          agent-built views: comparisons and concept maps by the Demo renderers (window.VizRenderers), the rest by OutlineView
-    OutlineView.jsx      legal tests, rules and sequences as numbered steps with their sources beside them; branches fold
+    DemoViz.jsx          agent-built views: comparisons and concept maps by the Demo renderers (window.VizRenderers), rules by RuleTree, the rest by OutlineView
+    RuleTree.jsx         a rule and its parts as a diagram, the chosen part below it
+    OutlineView.jsx      sequences (and kept legal tests) as numbered steps with their sources beside them; branches fold
     SourceRows.jsx       sources by name and citation (steps, side panel of the drawings)
     Terms.jsx            text with its legal words underlined; a click or hover shows the plain meaning
     TabBoundary.jsx      catches an error inside one tab, so the rest of the app keeps working

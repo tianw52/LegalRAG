@@ -4,7 +4,6 @@ import { makeSelection } from "../lib/selection.js";
 import { useKept } from "../lib/useKept.js";
 import SourceRows from "./SourceRows.jsx";
 
-const CATEGORY = { grant: "Rule", right: "Right", condition: "Condition", restriction: "Restriction", exception: "Exception" };
 const NOTHING = [];
 const backed = (i) => i.evidence_ids?.length > 0;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -110,18 +109,6 @@ function Steps({ list, ui }) {
   );
 }
 
-function Rule({ node, ui }) {
-  const category = CATEGORY[node.item.category];
-  return (
-    <li>
-      <Row sources={sourcesOf(node.item.evidence_ids, ui.evidenceById)} onOpen={ui.onOpen}>
-        <Item item={node.item} tag={category && <b>{category}</b>} label={cleanLabel(node.item.label)} detail={ui.text(node.item.detail)} ui={ui} />
-      </Row>
-      {node.children.length > 0 && <ul className="ol-rules">{node.children.map((c) => <Rule key={c.item.id} node={c} ui={ui} />)}</ul>}
-    </li>
-  );
-}
-
 export default function OutlineView({ spec, evidenceById, onSelect, onOpen, chatOpen }) {
   const [chosen, setChosen] = useKept(spec, "chosen", null);
   const [folded, setFolded] = useKept(spec, "folded", NOTHING);
@@ -163,9 +150,6 @@ export default function OutlineView({ spec, evidenceById, onSelect, onOpen, chat
         {onePath(roots) && <p className="small muted">This map follows one line of answers. The other answers are not shown.</p>}
       </div>
     );
-  }
-  if (spec.type === "statute_tree") {
-    return <div className="outline"><ul className="ol-rules top">{outline(items).map((n) => <Rule key={n.item.id} node={n} ui={ui} />)}</ul></div>;
   }
   return (
     <div className="outline">
