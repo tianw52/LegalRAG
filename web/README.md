@@ -34,8 +34,8 @@ src/
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      search progress, then: short answer, sources by match, quick questions, what could change it
     FactsPage.jsx        facts beside the legal test, sharing their answers; opened from the Overview, no tab of its own
-    CorpusMapTab.jsx     Similar cases: every document by topic, near the question or the whole collection
-    SourcesTab.jsx       facets (shared run.filter), relevance strip + case table (sortable header; length bar, where the matches are), CaseReader
+    CorpusMapTab.jsx     Similar cases: every document by topic, on a map to drag and zoom
+    SourcesTab.jsx       short list (best match or newest) beside CaseReader; filters shared through run.filter
     HubTab.jsx           Case Hub: year, jurisdiction, court, outcome, length, laws in common; a click filters them all
     BoardTab.jsx         My board: charts, quotes and cases kept with "Keep"; copy or print
   components/            reusable UI
@@ -55,6 +55,7 @@ src/
     AskRail.jsx          the closed Ask panel: a narrow bar at the right edge
     ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers, charts in the reply (Keep, Enlarge), Stop, Copy; stays mounted while closed
     map/BeadMap.jsx      one bead per document on a raised map; flat map without WebGL
+    map/MapZoom.jsx      zoom in, zoom out and Reset, for both maps
     map/beadScene.js     the three.js scene, loaded on demand
     map/FederalStrip.jsx federal documents of no single province, flat under the map
     ProvinceTiles.jsx    tile map of Canada (onboarding picker)
@@ -68,19 +69,15 @@ src/
     TracePanel.jsx       "Under the hood" drawer (GET /api/traces/{id})
     CaseReader.jsx       Sources' right column: outcome, case card, cites / cited by among the results, full text shaded by band, jump to the decision
     Meta.jsx             metadata row (court, year, citation, …) spaced by CSS gap; no dot dividers
-    OutcomeChip.jsx      a case's outcome: the court's words, coloured by who succeeded
     FilterBar.jsx        relevance, jurisdiction and court level dropdowns, chips for other active filters, "Colour by" switch
     FilterPick.jsx       one filter dropdown; choices without cases stay in the list, greyed out
-    FacetList.jsx        one facet as clickable count bars (select / clear)
-    charts/RelevanceStrip.jsx one tick per case (height = relevance), band lines, weak faded
-    charts/MatchPositions.jsx where a case's passages sit in its text, ticks shaded by band (Sources table)
     charts/PlaceMap.jsx       sources by jurisdiction: a bubble per province and colour, click to filter
-    charts/DecadeDots.jsx     a column per decade, a dot per source, better matches higher
+    charts/YearDots.jsx       a dot per source over the years; 1 to 50 years a column, whichever fits; better matches higher
     charts/NearbyMap.jsx      the Similar cases map
     charts/ChartTip.jsx       the box beside the pointer: name, court, year and one value (Relevance, map)
     charts/ChartDot.jsx       one dot that works with the keyboard and a screen reader
     charts/useDots.js         which dot is nearest to the pointer, for pointing and for clicking
-    charts/useWidth.js        element width via ResizeObserver, for SVG charts drawn at real size
+    charts/useWidth.js        element width and height via ResizeObserver, for SVG charts drawn at real size
   lib/                   framework-free logic
     useExplorations.js   hook: runs, active run, explore() streaming, openDemo(), updateRun(), saving
     savedRuns.js         explorations kept in sessionStorage until the tab is closed or the user logs out (savedRuns.test.js)
@@ -91,7 +88,7 @@ src/
     tabs.js              tab ids and labels
     stats.js             documents and passages of a run
     cases.js             cases of a run + facets, filters, counts, colours, legends, outcome labels (cases.test.js)
-    profile.js           statutes in common, citation links, passage positions (profile.test.js)
+    profile.js           statutes in common, citation links (profile.test.js)
     jurisdiction.js      groups + colours + labels, province tile layout
     selection.js         selection model for diagram items
     storage.js           localStorage wrappers that never throw
@@ -118,7 +115,8 @@ src/
     lawyer.js            "Before you see a lawyer": questions, facts, sources, legal aid links (lawyer.test.js)
     oldLaws.js           Acts since replaced, for the "Older law" label (oldLaws.test.js)
     links.js             name of the site a document link opens (links.test.js)
-    nearby.js            Similar cases map: what is shown, labels, which dot the pointer means, documents close to the question (nearby.test.js)
+    nearby.js            Similar cases map: what is shown, zoom and drag, labels, which dot the pointer means, documents close to the question (nearby.test.js)
+    useMapView.js        the part of that map on screen: follows the hand, glides to a case, goes back
   vendor/                copied from ../Demo (Reyhaneh) — keep in sync, don't edit here
 scripts/
   canada_map.mjs         builds src/lib/canadaMap.js from Natural Earth borders (public domain)

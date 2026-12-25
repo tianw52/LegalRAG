@@ -3,7 +3,7 @@
 // merged (a later range only marks what an earlier one didn't).  `band`
 // ("strong" | "related" | "weak") shades the mark by relevance.
 // decision: optional {start, end, ref}: the sentence stating the result
-// (case outcome quote), marked so "Jump to the decision" can scroll to it.
+// (case outcome quote), marked so "Show in the text" can scroll to it, also inside a passage.
 export default function HighlightedText({ text, passages, focusId, markRef, decision, near }) {
   const ranges = passages
     .filter((p) => p.char_start != null && p.char_end != null)
@@ -13,6 +13,13 @@ export default function HighlightedText({ text, passages, focusId, markRef, deci
   }
   (near || []).forEach((n) => ranges.push({ start: n.start, end: n.end, id: null, near: true }));
   ranges.sort((a, b) => a.start - b.start);
+  const passageText = (from, to) => (decision?.start >= from && decision.end <= to ? (
+    <>
+      {text.slice(from, decision.start)}
+      <mark className="decision" ref={decision.ref}>{text.slice(decision.start, decision.end)}</mark>
+      {text.slice(decision.end, to)}
+    </>
+  ) : text.slice(from, to));
   const out = [];
   let pos = 0;
   ranges.forEach((r, i) => {
@@ -28,7 +35,7 @@ export default function HighlightedText({ text, passages, focusId, markRef, deci
       out.push(
         <mark key={i} className={`${focus ? "focus" : ""} ${r.band ? `band-${r.band}` : ""}`.trim()} ref={focus ? markRef : undefined}>
           <span className="mark-id">{r.id}</span>
-          {text.slice(start, r.end)}
+          {passageText(start, r.end)}
         </mark>
       );
     }

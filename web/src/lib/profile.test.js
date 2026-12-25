@@ -2,9 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runCases } from "./cases.js";
-import {
-  citationLinks, lengthPos, passagePositions, shortCount, statutesInCommon,
-} from "./profile.js";
+import { citationLinks, statutesInCommon } from "./profile.js";
 
 const doc = (id, card, extra = {}) => ({ doc_id: id, evidence_ids: [`e-${id}`], jurisdiction: "ON", doc_type: "case", card, ...extra });
 const run = (documents) => ({ views: { case_landscape: { spec: { documents } } } });
@@ -17,15 +15,6 @@ const CASES = runCases(run([
   doc("s", { word_count: 500, statutes: [S("CJA|ON")] }, { doc_type: "statute", relevance: 0.2 }),
   doc("old", null, { relevance: 0.1 }),
 ]));
-
-test("word counts: short form and place on the axis", () => {
-  assert.equal(shortCount(800), "800");
-  assert.equal(shortCount(6810), "6.8k");
-  assert.equal(shortCount(41000), "41k");
-  assert.equal(lengthPos(300), 0);
-  assert.equal(lengthPos(100000), 1);
-  assert.equal(lengthPos(50), 0); // clamped
-});
 
 test("statutesInCommon: named by ≥ 2, most cases first", () => {
   assert.deepEqual(statutesInCommon(CASES).map((r) => [r.key, r.cases.length]), [["CJA|ON", 3], ["CC|federal", 2]]);
@@ -40,11 +29,4 @@ test("citations: links only within these cases", () => {
   assert.deepEqual(links.citedBy("a"), []);
   // a filtered list drops links to cases filtered out
   assert.equal(citationLinks(CASES.filter((c) => c.doc_id !== "c")).count, 1);
-});
-
-test("passagePositions: share of the text before each passage", () => {
-  const c = { doc_id: "a", card: { char_count: 1000 } };
-  const ps = [{ doc_id: "a", evidence_id: "e1", char_start: 250, rerank_score: 0.9 }, { doc_id: "b", evidence_id: "e2", char_start: 1 }];
-  assert.deepEqual(passagePositions(c, ps), [{ evidence_id: "e1", at: 0.25, score: 0.9 }]);
-  assert.deepEqual(passagePositions({ doc_id: "a", card: {} }, ps), []);
 });

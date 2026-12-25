@@ -3,6 +3,7 @@ import { layoutBeads } from "../../lib/beadMap.js";
 import { LAKE_PATH, MAP_HEIGHT, MAP_WIDTH, PROVINCE_PATHS } from "../../lib/canadaMap.js";
 import { inWhere } from "../../lib/where.js";
 import FederalStrip from "./FederalStrip.jsx";
+import MapZoom from "./MapZoom.jsx";
 
 const LOCAL = "#E5482A";
 const FEDERAL = "#2F4FD8";
@@ -70,11 +71,7 @@ export default function BeadMap({ points, where, found = null, onProvince, onFed
           </span>
         )}
         {!flat && (
-          <div className="bead-zoom">
-            <button type="button" className="pill" aria-label="Zoom in" onClick={() => scene.current?.zoom(1 / 1.35)}>+</button>
-            <button type="button" className="pill" aria-label="Zoom out" onClick={() => scene.current?.zoom(1.35)}>−</button>
-            <button type="button" className="pill" onClick={() => scene.current?.reset()}>Reset</button>
-          </div>
+          <MapZoom onIn={() => scene.current?.zoom(1 / 1.35)} onOut={() => scene.current?.zoom(1.35)} onReset={() => scene.current?.reset()} />
         )}
       </div>
       {strip.beads.length > 0 && (

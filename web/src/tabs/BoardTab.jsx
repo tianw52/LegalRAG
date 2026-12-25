@@ -15,10 +15,20 @@ const QUOTE = 420;
 
 // My board: the charts, quotes and cases kept from this exploration, to copy or print.
 export default function BoardTab(props) {
-  const { run, province, provinceLabel, onAsk, onKeep } = props;
+  const { run, province, provinceLabel, onAsk, onKeep, updateRun } = props;
+  const [undo, setUndo] = useState(null); // the board before the last Remove
   const [said, setSaid] = useState("");
   const items = boardItems(run);
   const opts = { province, provinceLabel };
+  const remove = (b) => {
+    setSaid("");
+    setUndo(run.board);
+    onKeep(b);
+  };
+  const putBack = () => {
+    updateRun((r) => ({ ...r, board: undo }));
+    setUndo(null);
+  };
   const copy = () => navigator.clipboard.writeText(boardText(run, (b) => chartText(b, opts)))
     .then(() => setSaid("Copied. Paste it into an email or a document."), () => setSaid("Couldn't copy"));
 
@@ -26,7 +36,8 @@ export default function BoardTab(props) {
     <div className="board">
       <header className="page-head">
         <h1 className="disp h-xl">My board</h1>
-        <span role="status" className="muted">{said}</span>
+        <span role="status" className="muted">{said || (undo && "Removed.")}</span>
+        {undo && !said && <button type="button" className="link" onClick={putBack}>Undo</button>}
         <button type="button" className="pill" disabled={!items.length} onClick={copy}>Copy to share</button>
         <button type="button" className="pill" disabled={!items.length} onClick={() => window.print()}>Print</button>
       </header>
@@ -35,7 +46,7 @@ export default function BoardTab(props) {
           <p className="print-only"><b>{run.question}</b></p>
           <div className="board-grid">
             {items.map((b) => (
-              <BoardCard key={`${b.type}:${b.ref}`} {...props} b={b} onRemove={() => onKeep(b)} />
+              <BoardCard key={`${b.type}:${b.ref}`} {...props} b={b} onRemove={() => remove(b)} />
             ))}
           </div>
           <p className="print-only">General information, not legal advice.</p>

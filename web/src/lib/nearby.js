@@ -1,12 +1,14 @@
 import { filterCases } from "./cases.js";
 import { jurisdictionGroup, placeInText } from "./jurisdiction.js";
 
+export const OUTSIDE = "#B3B1A7"; // a document that is not among the sources
+
 export const SHOW = [
   { value: "near", label: "Near your sources" },
   { value: "all", label: "Whole collection" },
 ];
 
-const COLLECTION_FILTERS = ["jurisdiction", "court_level", "doc_type", "decade"];
+const COLLECTION_FILTERS = ["jurisdiction", "court_level", "doc_type", "years"];
 const PAD = 0.05;
 const MIN_SPAN = 0.22;
 const NUDGE = [0, 20, -20, 40, -40, 60, -60];
@@ -42,6 +44,32 @@ export function viewBox(show, mine, question) {
   const [y0, y1] = box("y");
   return { x0, x1, y0, y1 };
 }
+
+// The map moved by hand: zoomed by k around a point, dragged, or brought to a document.  It
+// stops at MIN_SIZE and the whole collection, and an edge can be pulled in by a quarter.
+const MIN_SIZE = 0.03;
+const MAX_SIZE = FULL.x1 - FULL.x0;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+function side(lo, hi, k, at, shift = 0) {
+  const size = clamp((hi - lo) * k, MIN_SIZE, MAX_SIZE);
+  const start = clamp(at - ((at - lo) / (hi - lo)) * size + shift, FULL.x0 - size / 4, FULL.x1 - (size * 3) / 4);
+  return [start, start + size];
+}
+
+export function zoomView(v, k, at = { x: (v.x0 + v.x1) / 2, y: (v.y0 + v.y1) / 2 }) {
+  const [x0, x1] = side(v.x0, v.x1, k, at.x);
+  const [y0, y1] = side(v.y0, v.y1, k, at.y);
+  return { x0, x1, y0, y1 };
+}
+
+export function panView(v, dx, dy) {
+  const [x0, x1] = side(v.x0, v.x1, 1, v.x0, dx);
+  const [y0, y1] = side(v.y0, v.y1, 1, v.y0, dy);
+  return { x0, x1, y0, y1 };
+}
+
+export const centreOn = (v, p) => panView(v, p.x - (v.x0 + v.x1) / 2, p.y - (v.y0 + v.y1) / 2);
 
 export const inView = (p, v) => p.x >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y <= v.y1;
 

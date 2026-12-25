@@ -83,7 +83,6 @@ const FACETS = {
   band: (c) => c.band,
   doc_type: (c) => c.doc_type,
   weight: (c, province) => authorityOf(c, province).key,
-  decade: (c) => (c.year ? Math.floor(c.year / 10) * 10 : null),
   self_rep: (c) => (c.card?.self_represented ? "yes" : null),
   court: (c) => (c.doc_type === "statute" ? LAW : c.court || c.court_abbrev || "Court not identified"),
   place: (c, province) => `${jurisdictionGroup(c.jurisdiction, province)}|${standsIn(c)}`,
@@ -109,10 +108,14 @@ function placeLabel(value) {
   return code === "federal" ? GROUP_LABEL.federal : `${GROUP_LABEL.federal}, from ${placeName(code)}`;
 }
 
-// Filters that aren't "facet value equals": a case names many statutes.
+// Filters that aren't "facet value equals": a case names many statutes, a span holds many years.
 const MATCH = {
   statute: (c, v) => statutesOf(c).some((s) => s.key === v),
+  years: (c, v) => { const [from, to] = yearsOf(v); return c.year >= from && c.year <= to; },
 };
+
+// A span of years as a filter value: "2000|2004".
+export const yearsOf = (value) => String(value).split("|").map(Number);
 
 export function facetValue(c, key, province) {
   return FACETS[key] ? FACETS[key](c, province) : null;
@@ -144,7 +147,7 @@ export function facetLabel(key, value, provinceLabel) {
     doc_type: (v) => labelOf(DOC_TYPES)[v],
     weight: (v) => WEIGHT_LABEL[v],
     self_rep: () => "Someone had no lawyer",
-    decade: (v) => `${v}s`,
+    years: (v) => [...new Set(yearsOf(v))].join(" to "),
     statute: statuteLabel,
   };
   return labels[key]?.(value) ?? String(value);
@@ -159,7 +162,7 @@ export const FACET_TITLE = {
   doc_type: "Type",
   weight: "Weight in court",
   self_rep: "Without a lawyer",
-  decade: "Decade",
+  years: "Year",
   statute: "Statute",
   court: "Court",
   place: "Jurisdiction",

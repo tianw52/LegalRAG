@@ -29,7 +29,8 @@ export default function App() {
         const stored = readStored(USER_KEY);
         if (stored) setProfile(await api.getProfile(stored).catch(() => null));
       } catch (e) {
-        setError(`Cannot reach the API (${e.message}). Is uvicorn running on :8000?`);
+        console.error("API not reachable:", e);
+        setError(true);
       } finally {
         setBooting(false);
       }
@@ -37,7 +38,14 @@ export default function App() {
   }, []);
 
   if (booting) return <div className="page page-center"><p>Loading…</p></div>;
-  if (error) return <div className="page page-center"><p className="error">{error}</p></div>;
+  if (error) {
+    return (
+      <div className="page page-center" role="alert">
+        <p>LegalRAG is not answering. Check your connection, then try again.</p>
+        <button type="button" className="btn primary" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    );
+  }
   if (!profile) {
     return (
       <Login

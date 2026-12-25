@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inWhere, whereFor, whereRequest, whereText } from "./where.js";
+import { latestSearches, inWhere, whereFor, whereRequest, whereText } from "./where.js";
 
 const law = { jurisdiction: "BC", doc_type: "statute" };
 const tax = { jurisdiction: "federal", doc_type: "case" };
@@ -21,4 +21,10 @@ test("the request names document types only when one is left out", () => {
 test("the search in words", () => {
   assert.equal(whereText(whereFor("BC")), "British Columbia and federal");
   assert.equal(whereText({ ...whereFor("all"), federal: false, laws: false }), "All provinces, no federal, cases only");
+});
+
+test("a repeated search is listed once, and the same question elsewhere says where", () => {
+  const run = (id, question, province) => ({ id, question, where: whereFor(province) });
+  const list = latestSearches([run("1", "a", "BC"), run("2", "b", "BC"), run("3", "a", "BC"), run("4", "a", "ON")]);
+  assert.deepEqual(list.map((x) => [x.run.id, x.place]), [["4", "Ontario and federal"], ["3", "British Columbia and federal"], ["2", null]]);
 });

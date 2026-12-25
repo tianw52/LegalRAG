@@ -132,7 +132,7 @@ try {
   await waitText(page, "Ready to open", 300_000);
   await tab(page, "Sources", "07-sources");
   await page.waitForSelector(".reader-text mark", { timeout: 60_000 });
-  await page.click(".case-rows li:nth-child(2) .case-row");
+  await page.click(".src-list li:nth-child(2) .rowlink");
   await page.waitForSelector(".reader-text mark", { timeout: 60_000 });
   await shot(page, "08-sources-reader");
   await tab(page, "Case Hub", "09-case-hub");

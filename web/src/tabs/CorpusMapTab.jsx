@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Legend from "../components/Legend.jsx";
 import FilterBar from "../components/FilterBar.jsx";
 import KeepButton from "../components/KeepButton.jsx";
@@ -8,7 +8,8 @@ import { caseColor, colorLegend, hasOutcomes, runCases } from "../lib/cases.js";
 import { placeInText } from "../lib/jurisdiction.js";
 import { siteOf } from "../lib/links.js";
 import { useNearQuestion } from "../lib/useNearQuestion.js";
-import { SHOW, inView, missedNearby, splitPoints, viewBox } from "../lib/nearby.js";
+import { OUTSIDE, SHOW, centreOn, inView, missedNearby, splitPoints, viewBox } from "../lib/nearby.js";
+import { useMapView } from "../lib/useMapView.js";
 
 const NONE = [];
 
@@ -38,7 +39,7 @@ export default function CorpusMapTab({
   run, province, provinceLabel, openEvidence, onLook, onAsk, filter, setFilter, colorBy, setColorBy, nav, isKept, onKeep,
 }) {
   const { map, failed, question } = useNearQuestion(run);
-  const [show, setShow] = useState(nav.doc ? "all" : "near");
+  const [show, setShow] = useState("near");
   const [showOthers, setShowOthers] = useState(true);
   const [help, setHelp] = useState(false);
   const [find, setFind] = useState("");
@@ -54,6 +55,7 @@ export default function CorpusMapTab({
     const q = find.trim().toLowerCase();
     return q.length < 2 ? [] : points.filter((p) => `${p.case_name || ""} ${p.citation || ""}`.toLowerCase().includes(q)).slice(0, 6);
   }, [find, points]);
+  const view = useMapView(useMemo(() => viewBox(show, mine, question), [show, mine, question]));
   const home = placeInText(province);
   const outcomes = hasOutcomes(cases);
   const by = outcomes ? colorBy : "jurisdiction";
@@ -63,7 +65,7 @@ export default function CorpusMapTab({
     { label: "Case" },
     { label: "Law", mark: "law" },
     cases.some((c) => c.band === "weak") && { label: "Weak match", color: "var(--ink)", mark: "faded" },
-    showOthers && { label: "Not in your sources", color: "#B3B1A7", mark: "small" },
+    showOthers && { label: "Not in your sources", color: OUTSIDE, mark: "small" },
     question && { label: "Your question", mark: "question" },
   ];
 
@@ -74,9 +76,13 @@ export default function CorpusMapTab({
   function showOnMap(p) {
     setShowOthers(true);
     setFind("");
-    if (!inView(p, viewBox(show, mine, question))) setShow("all");
+    if (!inView(p, view.view)) view.glide((now) => centreOn(now, p));
     select(p);
   }
+  useEffect(() => { // opened for one document: go to it
+    const p = nav.doc && points.find((x) => x.doc_id === nav.doc);
+    if (p) showOnMap(p);
+  }, [points, nav.doc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) {
     return <section className="band"><p>The map is not available right now. Your sources are in the Sources tab.</p></section>;
@@ -86,11 +92,12 @@ export default function CorpusMapTab({
   const row = (p, why) => (
     <li key={p.doc_id}>
       <button type="button" className={`rowlink ${sel === p.doc_id ? "on" : ""}`} aria-pressed={sel === p.doc_id} onClick={() => showOnMap(p)}>
-        <i className={`dot big ${p.doc_type === "statute" ? "sq" : ""}`} style={{ background: p.evidence_ids ? colorFor(p) : "#B3B1A7" }} />
+        <i className={`dot big ${p.doc_type === "statute" ? "sq" : ""}`} style={{ background: p.evidence_ids ? colorFor(p) : OUTSIDE }} />
         <span className="row-text"><b>{p.case_name || p.citation}</b><span className="muted">{why}</span></span>
       </button>
     </li>
   );
+  const isShown = (value) => show === value && !view.moved; // neither once the map was moved by hand
   const about = (p) => [p.doc_type === "statute" ? "Law" : p.court, p.year].filter(Boolean).join(", ");
 
   return (
@@ -99,7 +106,8 @@ export default function CorpusMapTab({
         <div className="similar-tools">
           <div role="group" aria-label="Show" className="toggles">
             {SHOW.map((o) => (
-              <button key={o.value} type="button" className={`pill ${show === o.value ? "on" : ""}`} aria-pressed={show === o.value} onClick={() => setShow(o.value)}>{o.label}</button>
+              <button key={o.value} type="button" className={`pill ${isShown(o.value) ? "on" : ""}`} aria-pressed={isShown(o.value)}
+                onClick={() => { setShow(o.value); view.goHome(viewBox(o.value, mine, question)); }}>{o.label}</button>
             ))}
           </div>
           <div className="finder">
@@ -116,12 +124,12 @@ export default function CorpusMapTab({
           colorBy={colorBy} onColorBy={outcomes ? setColorBy : null} />
         {help && (
           <p className="map-note">
-            Dots close together are about similar things. Direction and empty space mean nothing. Click a dot to see what it is.
+            Dots close together are about similar things. Grey names are the main law of an area. Direction and empty space mean nothing. Drag to move, scroll or pinch to zoom, and click a dot to see what it is.
           </p>
         )}
         {!mine.length && <p className="muted">No sources match these filters.</p>}
         <div className="nearby">
-          <NearbyMap mine={mine} off={off} rest={rest} landmarks={map.landmarks} question={question} show={show} showOthers={showOthers}
+          <NearbyMap mine={mine} off={off} rest={rest} landmarks={map.landmarks} question={question} map={view} named={show === "near"} showOthers={showOthers}
             colorFor={colorFor} selectedId={sel} onSelect={select}
             card={(c) => <DotCard doc={c} leftOut={off.some((o) => o.doc_id === c.doc_id)} openEvidence={openEvidence} isKept={isKept} onKeep={onKeep} onAsk={onAsk} />} />
         </div>

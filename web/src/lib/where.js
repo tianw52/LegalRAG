@@ -28,5 +28,15 @@ export function whereText(where) {
   return `${place}${where.cases && where.laws ? "" : where.cases ? ", cases only" : ", laws only"}`;
 }
 
+// The user's searches, newest first, each once: the last run of a question in a place.
+// [{run, place}]; `place` tells the same question apart when it was asked of more than one.
+export function latestSearches(runs) {
+  const last = new Map(runs.map((run) => [`${run.question}|${whereText(whereOf(run))}`, run]));
+  const kept = runs.filter((run) => [...last.values()].includes(run)).reverse();
+  return kept.map((run) => ({
+    run, place: kept.some((o) => o !== run && o.question === run.question) ? whereText(whereOf(run)) : null,
+  }));
+}
+
 // The search of any run; runs saved before `where` existed have a scope and a province.
 export const whereOf = (run) => run.where || whereFor(run.scope === "all" ? null : run.province);

@@ -11,9 +11,9 @@ import { caseColor, colorLegend, courtOrPlace, outcomeLabel, runCases } from "..
 import { excerpt } from "../lib/excerpt.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { FACT_ANSWERS, factState, openFacts, runFacts } from "../lib/facts.js";
-import { GROUP_COLOR, GROUP_LABEL, jurisdictionGroup } from "../lib/jurisdiction.js";
+import { GROUP_COLOR } from "../lib/jurisdiction.js";
 import { lawyerPrep, lawyerText, legalAid } from "../lib/lawyer.js";
-import { missedNearby } from "../lib/nearby.js";
+import { OUTSIDE, missedNearby } from "../lib/nearby.js";
 import { useNearQuestion } from "../lib/useNearQuestion.js";
 
 const QUICK = 3;
@@ -152,7 +152,6 @@ function Outside({ run, cases, province, setTab }) {
   const filtered = Boolean(run.query?.jurisdictions?.length);
   const missed = useMemo(() => missedNearby(question, map?.points || [], cases, { province, filtered, k: 2 }), [question, map, cases, province, filtered]);
   if (!missed.length) return null;
-  const groups = [...new Set(missed.map((p) => jurisdictionGroup(p.jurisdiction, province)))];
   return (
     <section>
       <h2 className="h-sub">Similar, not in your sources</h2>
@@ -160,13 +159,12 @@ function Outside({ run, cases, province, setTab }) {
         {missed.map((p) => (
           <li key={p.doc_id}>
             <button type="button" className="rowlink" onClick={() => setTab("map", { doc: p.doc_id })}>
-              <i className="dot big" style={{ background: GROUP_COLOR[jurisdictionGroup(p.jurisdiction, province)] }} />
-              <span className="row-text"><b>{p.case_name || p.citation}</b><span className="muted">{[p.court, p.year].filter(Boolean).join(", ")}</span></span>
+              <i className={`dot big ${p.doc_type === "statute" ? "sq" : ""}`} style={{ background: OUTSIDE }} />
+              <span className="row-text"><b>{p.case_name || p.citation}</b><span className="muted">{[p.doc_type === "statute" ? "Law" : p.court, p.year].filter(Boolean).join(", ")}</span></span>
             </button>
           </li>
         ))}
       </ul>
-      <Legend items={groups.map((g) => ({ label: GROUP_LABEL[g], color: GROUP_COLOR[g] }))} />
     </section>
   );
 }
@@ -178,8 +176,8 @@ function CouldChange({ run, facts, setTab }) {
   return (
     <section className="could" aria-labelledby="could-h">
       <div className="sec-head">
-        <h2 id="could-h" className="disp h-l">What could change this</h2>
-        <button type="button" className="btn primary" disabled={!facts.length && !test} onClick={() => setTab("facts")}>Open facts and legal test</button>
+        <h2 id="could-h" className="disp h-l">What could change the answer</h2>
+        <button type="button" className="btn primary" disabled={!facts.length && !test} onClick={() => setTab("facts")}>All facts and the legal test</button>
       </div>
       <div className="could-cols">
         <div>
@@ -284,7 +282,7 @@ function NearbyArt() {
   const rest = [[12, 40], [34, 16], [58, 50], [80, 26], [104, 12], [150, 44], [176, 18], [196, 50], [222, 28], [246, 12], [270, 42], [288, 22]];
   return (
     <svg viewBox="0 0 300 62" aria-hidden="true">
-      {rest.map(([x, y]) => <circle key={x} cx={x} cy={y} r="5" fill="#B3B1A7" />)}
+      {rest.map(([x, y]) => <circle key={x} cx={x} cy={y} r="5" fill={OUTSIDE} />)}
       {[[122, 22, "local"], [136, 46, "federal"], [160, 20, "federal"]].map(([x, y, g]) => <circle key={x} cx={x} cy={y} r="8" fill={GROUP_COLOR[g]} />)}
       <path d="M142 22l9 9l-9 9l-9 -9z" fill="var(--ink)" />
     </svg>

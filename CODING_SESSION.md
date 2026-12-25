@@ -1507,3 +1507,23 @@ The chosen design now runs from login to My board. Structure and conventions: `w
 `npm run smoke` with `FULL=1`, and the pages at 375, 768, 1024 and 1440 px wide.
 **Not checked:** a run with the real search and LLM. The bead map places federal cases by `origin`, which the laptop
 and live indexes do not have yet (see "`origin` on the case cards" above).
+
+## 2026-12-24 (cont.): Year steps, movable Similar cases map, simpler Sources, HCI review
+
+- **Case Hub, Year:** columns are 1, 2, 5, 10, 20 or 50 years wide, the finest that fits the sources and the card
+  (`lib/hub.js` `yearColumns`). The filter is now a span (`years: "2000|2004"`) instead of `decade`.
+- **Similar cases:** drag, wheel or pinch, buttons and keyboard move the map (`lib/useMapView.js`, `zoomView`/`panView` in
+  `lib/nearby.js`). Zoomed in, the other documents get names too. "Near your sources" and "Whole collection" go back.
+- **Home:** legend at the top right. A repeated search is listed once.
+- **Sources:** a short list and the reader. The table, relevance strip and facet column are gone; less common filters sit
+  behind "More filters". The reader shows one part at a time: Text, About this case, Related cases.
+
+**Review against the GeeksforGeeks and LogRocket HCI pages. Fixed:**
+- Undo after Remove on My board and after Reset of the facts.
+- Loading errors say what to do and offer "Try again"; no developer wording.
+- "Show in the text" did nothing when the outcome sentence was inside a matching passage.
+- Documents outside your sources look the same on Overview and Similar cases (grey, square for a law).
+- One name for the facts page's link and heading; similar cases already in your sources open in the reader.
+- Measured on every tab: text contrast at least 4.5:1, no control without a name, nothing under 14px.
+
+**Checked** against the stand-in API, as above. **Not checked:** the real search and LLM, and pinch on a real touch screen.

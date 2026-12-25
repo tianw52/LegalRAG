@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { hasOutcomes } from "../lib/cases.js";
 import { CHARTS, chartRows } from "../lib/hub.js";
-import DecadeDots from "./charts/DecadeDots.jsx";
 import PlaceMap from "./charts/PlaceMap.jsx";
+import YearDots from "./charts/YearDots.jsx";
 
 const TOP = 6;
 
@@ -12,7 +12,7 @@ export default function HubChart({ chart, all, cases, filter, setFilter, provinc
   const key = facet || CHARTS[chart].facet;
   const pick = setFilter && ((value) => setFilter({ ...filter, [key]: value }));
   if (chart === "year") {
-    return <DecadeDots cases={cases} all={all} height={height} names={names} selectedDecade={filter.decade} onDecade={pick || (() => {})}
+    return <YearDots cases={cases} all={all} height={height} names={names} selected={filter.years} onYears={pick || (() => {})}
       selectedId={selectedId} onSelect={onSelect || (() => {})} colorFor={colorFor} />;
   }
   if (chart === "jurisdiction") {

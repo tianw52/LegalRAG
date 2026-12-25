@@ -9,7 +9,7 @@ import { CHARTS } from "../lib/hub.js";
 const SPLITS = [{ value: "succeeded", label: "Who won" }, { value: "outcome", label: "What was decided" }];
 
 // Case Hub: the sources compared by year, jurisdiction, court, outcome, length and law.
-// Clicking a bar, a bubble or a decade narrows every chart (run.filter, shared with Sources).
+// Clicking a bar, a bubble or a year narrows every chart (run.filter, shared with Sources).
 export default function HubTab(props) {
   const { run, province, provinceLabel, filter, setFilter, nav, setTab, openEvidence, onLook, onAsk, isKept, onKeep } = props;
   const all = useMemo(() => runCases(run), [run.views]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,7 +59,7 @@ export default function HubTab(props) {
             onClick={() => setFilter({ ...filter, [k]: null })}>{facetLabel(k, v, provinceLabel)} ×</button>
         ))}
         {active.length ? <button type="button" className="link" onClick={() => setFilter({})}>Clear</button>
-          : <span className="muted">Click any bar, jurisdiction or decade to narrow every chart.</span>}
+          : <span className="muted">Click any bar, jurisdiction or year to narrow every chart.</span>}
         <Legend items={[...colorLegend(all, "jurisdiction", opts).map((l) => ({ ...l, mark: "swatch" })), { label: "Case" }, all.some((c) => c.doc_type === "statute") && { label: "Law", mark: "law" }]} />
         {big && <button type="button" className="pill" onClick={() => grow(null)}>Back to all charts</button>}
       </div>

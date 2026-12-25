@@ -33,6 +33,7 @@ export default function FactsPage(props) {
 }
 
 function FactList({ run, facts, setAnswer, updateRun, openFact, setOpenFact, openEvidence, onLook }) {
+  const [undo, setUndo] = useState(null); // the answers before the last Reset
   const failed = run.viewErrors.fact_toggle;
   const open = facts.filter((f) => factState(f, run.answers).value === "unsure").length;
   const changed = Object.values(run.answers).some(Boolean) || Object.values(run.testAnswers || {}).some(Boolean);
@@ -42,8 +43,12 @@ function FactList({ run, facts, setAnswer, updateRun, openFact, setOpenFact, ope
         <h2 id="facts-h" className="h-sub">{facts.length ? `${facts.length} facts` : "Facts"}</h2>
         {facts.length > 0 && <span className="muted">{open ? `${open} not sure` : "All answered"}</span>}
         {changed && (
-          <button type="button" className="link" onClick={() => updateRun((r) => ({ ...r, answers: {}, testAnswers: {} }))}>Reset</button>
+          <button type="button" className="link" onClick={() => {
+            setUndo({ answers: run.answers, testAnswers: run.testAnswers });
+            updateRun((r) => ({ ...r, answers: {}, testAnswers: {} }));
+          }}>Reset</button>
         )}
+        {!changed && undo && <button type="button" className="link" onClick={() => updateRun((r) => ({ ...r, ...undo }))}>Undo reset</button>}
       </div>
       {!facts.length ? (
         failed ? <p className="error">The facts could not be built: {failed}</p>

@@ -7,7 +7,7 @@ import { countJurisdictions } from "../lib/beadMap.js";
 import { GROUP_COLOR, GROUP_LABEL, PROVINCE_TILES, placeName } from "../lib/jurisdiction.js";
 import { runDocuments } from "../lib/stats.js";
 import { useCorpusMap } from "../lib/useCorpusMap.js";
-import { inWhere, searchable } from "../lib/where.js";
+import { inWhere, searchable, latestSearches } from "../lib/where.js";
 
 const MIN_QUESTION = 3;
 
@@ -53,7 +53,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
                 }}
                 placeholder="Someone keeps coming into my home after I told them to leave" />
               <div className="ask-row">
-                <span className="muted">Leave out names and addresses.</span>
+                <span className="muted">{question.trim() && question.trim().length < MIN_QUESTION ? "Add a few more words." : "Leave out names and addresses."}</span>
                 <button type="submit" className="btn primary" disabled={!ready}>Search</button>
               </div>
             </div>
@@ -83,10 +83,10 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
             ) : examples.length > 0 && <h2 className="h-sub">Or try one</h2>}
             {runs.length > 0 && list === "runs" ? (
               <ul className="rows">
-                {runs.slice().reverse().map((r) => (
+                {latestSearches(runs).map(({ run: r, place }) => (
                   <li key={r.id}>
                     <button type="button" className="rowlink run-row" onClick={() => onOpenRun(r.id)}>
-                      <span className="row-text clamp-2">{r.question}</span>
+                      <span className="row-text"><span className="clamp-2">{r.question}</span>{place && <span className="muted">{place}</span>}</span>
                       <span className="muted">{r.done ? `${runDocuments(r).length} sources` : "Searching"}</span>
                     </button>
                   </li>

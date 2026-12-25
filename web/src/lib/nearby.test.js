@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cardAbove, cardLeft, inView, missedNearby, pickDot, placeLabels, shortName, splitPoints, viewBox } from "./nearby.js";
+import { cardAbove, cardLeft, centreOn, inView, missedNearby, panView, pickDot, placeLabels, shortName, splitPoints, viewBox, zoomView } from "./nearby.js";
 
 const card = (level) => ({ court_level: level });
 const cases = [
@@ -91,4 +91,21 @@ test("documents near the question that were not retrieved, closest first", () =>
   assert.deepEqual(missedNearby(null, points, cases), []);
   assert.equal(missedNearby(q, points, cases, { k: 1 }).length, 1);
   assert.equal(shortName({ case_name: "x".repeat(50) }).length, 34);
+});
+
+const near = (a, b) => Object.keys(b).forEach((k) => assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k}: ${a[k]} is not ${b[k]}`));
+
+test("zooming keeps the point under the pointer and has limits", () => {
+  const v = { x0: 0.2, x1: 0.6, y0: 0.2, y1: 0.6 };
+  near(zoomView(v, 0.5, { x: 0.3, y: 0.6 }), { x0: 0.25, x1: 0.45, y0: 0.4, y1: 0.6 });
+  near(zoomView(v, 0.5), { x0: 0.3, x1: 0.5, y0: 0.3, y1: 0.5 });
+  const [small, wide] = [zoomView(v, 0.0001), zoomView(v, 1000)].map((z) => z.x1 - z.x0);
+  assert.ok(Math.abs(small - 0.03) < 1e-9 && Math.abs(wide - 1.04) < 1e-9);
+});
+
+test("dragging moves the map, never off the collection, and a document can be centred", () => {
+  const v = { x0: 0.2, x1: 0.6, y0: 0.2, y1: 0.6 };
+  near(panView(v, 0.1, -0.1), { x0: 0.3, x1: 0.7, y0: 0.1, y1: 0.5 });
+  near(panView(v, 9, 0), { x0: 0.72, x1: 1.12, y0: 0.2, y1: 0.6 });
+  near(centreOn(v, { x: 0.5, y: 0.5 }), { x0: 0.3, x1: 0.7, y0: 0.3, y1: 0.7 });
 });
