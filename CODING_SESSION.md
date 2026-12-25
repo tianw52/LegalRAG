@@ -1527,3 +1527,10 @@ and live indexes do not have yet (see "`origin` on the case cards" above).
 - Measured on every tab: text contrast at least 4.5:1, no control without a name, nothing under 14px.
 
 **Checked** against the stand-in API, as above. **Not checked:** the real search and LLM, and pinch on a real touch screen.
+
+## 2026-12-24 (cont.): Sources tab back to its earlier design, with the new filters
+
+By choice, Sources has its heading, relevance strip, case table and full reader again, as in `65a6ded`, instead of the
+short list and split reader. The dropdown filters and "More filters" stay and replace the old filter column.
+Also kept: "Jump to the decision" works when the outcome sentence is inside a matching passage, and "Try again" when a
+text cannot be loaded. The other tabs are unchanged.

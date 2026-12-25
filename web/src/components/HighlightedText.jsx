@@ -3,7 +3,7 @@
 // merged (a later range only marks what an earlier one didn't).  `band`
 // ("strong" | "related" | "weak") shades the mark by relevance.
 // decision: optional {start, end, ref}: the sentence stating the result
-// (case outcome quote), marked so "Show in the text" can scroll to it, also inside a passage.
+// (case outcome quote), marked so "Jump to the decision" can scroll to it, also inside a passage.
 export default function HighlightedText({ text, passages, focusId, markRef, decision, near }) {
   const ranges = passages
     .filter((p) => p.char_start != null && p.char_end != null)
