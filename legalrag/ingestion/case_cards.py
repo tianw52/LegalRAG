@@ -28,7 +28,7 @@ import yaml
 
 from legalrag.core.models import RawDocument
 
-CARD_VERSION = 3  # 2: + LLM `outcome`; 3: statutes keyed by (name, jurisdiction), + references
+CARD_VERSION = 4  # 2: + LLM `outcome`; 3: statutes keyed by (name, jurisdiction), + references; 4: + `origin`
 _COURTS_YAML = Path(__file__).with_name("canlegal_courts.yaml")
 
 HEADER_CHARS = 3000      # where labelled header lines are looked for
@@ -625,6 +625,71 @@ def header_fields(text: str, year: int | None) -> dict[str, Any]:
     return out
 
 
+# ── Where a federal case came from ───────────────────────────────────────────
+
+_PLACE = rf"({_PROVINCES.replace(' ', chr(92) + 's+')})"
+_LOWER_COURT = (r"(?:(?:courts?|of|appeals?|for|the|supreme|superior|queen[’']s|king[’']s|bench|side|province|and)"
+                r"[\s,]+)*")
+# "on appeal from the court of appeal for ontario", also twice in a row or "... for ontario and british columbia"
+_APPEAL_LINE = re.compile(rf"(?:on\s+appeal\s+from\s+the\s+{_LOWER_COURT}{_PLACE}(?:\s+and\s+{_PLACE})?"
+                          r"(?:\s+(?:superior|supreme|court|of|justice)\b)*\s*)+", re.I)
+_APPEAL_START = re.compile(r"\bon\s+appeal\s+from\s+the\s", re.I)
+# "B. Ontario Court of Appeal, 2013 ONCA 180": the judgment's own heading, for texts without a header
+_APPEAL_HEADING = re.compile(rf"(?:^|\s)(?:[A-E]\.|[IVX]{{1,4}}\.|\(\d\))\s+(?:{_PLACE}\s+Court\s+of\s+Appeal|"
+                             rf"Court\s+of\s+Appeal\s+(?:for|of)\s+(?:the\s+)?{_PLACE})(?:\s+Decision)?\s*[,(:]")
+_HEARING_LABEL = re.compile(r"\bplace\s+of\s+hearing\b.{0,120}", re.I | re.S)
+_HEARING_LABEL_END = re.compile(r"\bdates?\s+of\b|\b(?:reasons|judge?ment|decision|ruling|order|appearances|final)\b", re.I)
+_HEARING_SENTENCE = re.compile(rf"\b(?:Heard|(?:[Aa]ppeals?|[Aa]pplications?|[Mm]otions?)\b[^.]{{0,40}}\bheard)\b[^.]{{0,90}}?"
+                               rf"\b(?:at|in)\s+[^.,]{{2,30}},\s*{_PLACE}", re.S)
+_ANY_PLACE = re.compile(rf"\b{_PLACE}\b", re.I)
+APPEAL_LINE_CHARS = 10_000
+HEARING_SENTENCE_CHARS = 1500
+
+
+@functools.lru_cache(maxsize=1)
+def _reviewed_origins() -> dict[str, str]:
+    cfg = yaml.safe_load(_COURTS_YAML.read_text(encoding="utf-8"))
+    return {citation: code for code, citations in cfg["reviewed_origins"].items() for citation in citations}
+
+
+def _origin_span(text: str, is_scc: bool) -> tuple[int, int] | None:
+    """Where the text states the origin, in a fixed form; None when it does not."""
+    if is_scc:
+        if start := _APPEAL_START.search(text, 0, APPEAL_LINE_CHARS):  # only this line: later ones are about other cases
+            m = _APPEAL_LINE.match(text, start.start())
+        else:
+            m = _APPEAL_HEADING.search(text)
+        return m.span() if m else None
+    for m in _HEARING_LABEL.finditer(text):
+        end = _HEARING_LABEL_END.search(text, m.start() + len("place of hearing"), m.end())
+        span = (m.start(), end.start() if end else m.end())
+        if _ANY_PLACE.search(text, *span):
+            return span
+    m = _HEARING_SENTENCE.search(text, 0, HEARING_SENTENCE_CHARS)
+    return m.span() if m else None
+
+
+def origin(text: str, citation: str, court_abbrev: str | None, jurisdiction: str | None) -> dict[str, Any] | None:
+    """The province(s) a federal case came from: ``{provinces, basis, quote}``.
+
+    ``basis`` is ``"appeal"`` (Supreme Court: the province of the court below) or
+    ``"hearing"`` (other federal courts and tribunals: where the case was heard).
+    ``quote`` is None for the cases read by hand (``reviewed_origins``).  None when the
+    case is not federal, came through the Federal Courts, or does not say.
+    """
+    if jurisdiction != "federal":
+        return None
+    is_scc = court_abbrev == "SCC"
+    basis = "appeal" if is_scc else "hearing"
+    if span := _origin_span(text, is_scc):
+        found = [_province_code(" ".join(m.group(1).split())) for m in _ANY_PLACE.finditer(text, *span)]
+        return {"provinces": list(dict.fromkeys(found)), "basis": basis,
+                "quote": {"text": _quote(text, *span), "at": span[0]}}
+    if code := _reviewed_origins().get(citation):
+        return {"provinces": [code], "basis": basis, "quote": None}
+    return None
+
+
 # ── Disposition hint (regex; the outcome itself is an LLM field) ─────────────
 
 _DISPOSITION = re.compile(
@@ -728,6 +793,7 @@ def build_card(doc: RawDocument, original_source: str, dataset_source: str | Non
         card.update(
             parties=parties(m.case_name),
             **header_fields(text, m.year),
+            origin=origin(text, m.citation or "", m.court_abbrev, m.jurisdiction),
             self_represented=bool(self_rep),
             self_represented_quote={"text": _quote(text, self_rep.start(), self_rep.end()), "at": self_rep.start()} if self_rep else None,
             evidence_mentions=evidence_mentions(text),

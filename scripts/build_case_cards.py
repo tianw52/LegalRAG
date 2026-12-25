@@ -76,6 +76,7 @@ CARDS_MAPPING = {
         "decision_date": {"type": "date", "format": "yyyy-MM-dd"},
         "docket": {"type": "keyword"},
         "registry": {"type": "keyword"},
+        "origin": {"type": "object", "properties": {"provinces": {"type": "keyword"}, "basis": {"type": "keyword"}}},
         "before": {"type": "keyword"},
         "counsel_listed": {"type": "boolean"},
         "self_represented": {"type": "boolean"},
@@ -156,6 +157,9 @@ def summarize(cards: list[dict]) -> None:
     print(f"  decision date    {pct(sum(1 for c in cases if c['decision_date']))}")
     print(f"  registry         {pct(sum(1 for c in cases if c['registry']))}")
     print(f"  judge line       {pct(sum(1 for c in cases if c['before']))}")
+    federal = [c for c in cases if c["jurisdiction"] == "federal"]
+    came = collections.Counter(p for c in federal if c["origin"] for p in c["origin"]["provinces"])
+    print(f"origin (federal)   {sum(1 for c in federal if c['origin'])}/{len(federal)} {dict(came.most_common())}")
     print(f"self-represented   {pct(sum(c['self_represented'] for c in cases))}")
     print(f"evidence terms     {pct(sum(1 for c in cases if c['evidence_mentions']['total']))} mention any")
     print(f"cites a case       {pct(sum(1 for c in cases if c['cited_cases']))} · in-corpus links {sum(len(c['cited_in_corpus']) for c in cards)}")

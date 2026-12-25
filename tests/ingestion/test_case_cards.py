@@ -4,13 +4,18 @@ Header strings are copied from real CanLegalRAGBench documents (BCSC, SKKB,
 QCCS formats); no OpenSearch or dataset download needed.
 """
 
+import pytest
+
 from legalrag.ingestion.case_cards import (
+    PROVINCE_CODES,
+    _reviewed_origins,
     build_card,
     cited_cases,
     court_level,
     disposition_hint,
     header_fields,
     link_citations,
+    origin,
     parties,
     StatuteLexicon,
     statutes_cited,
@@ -189,6 +194,48 @@ def test_disposition_hint_takes_last_order_near_the_end():
     assert (hint["proceeding"], hint["verb"], hint["group"]) == ("application", "dismissed", "dismissed")
     assert text[hint["at"]:].startswith("application")
     assert disposition_hint("[1] Nothing decided here.") is None
+
+
+@pytest.mark.parametrize(("court", "text", "provinces"), [
+    # Supreme Court: the header line, in the wordings found in the corpus
+    ("SCC", "on appeal from the court of appeal for ontario Criminal law — Young persons", ["ON"]),
+    ("SCC", "ON APPEAL FROM THE COURT OF QUEEN'S BENCH, APPEAL SIDE, PROVINCE OF QUEBEC PRESENT: Kerwin C.J.", ["QC"]),
+    ("SCC", "on appeal from the prince edward island supreme court, appeal division Constitutional law", ["PE"]),
+    ("SCC", "on appeal from the courts of appeal for ontario and british columbia Criminal law", ["ON", "BC"]),
+    ("SCC", "on appeal from the court of appeal for manitoba\non appeal from the court of appeal for british\ncolumbia Criminal", ["MB", "BC"]),
+    # no header: the judgment's own heading for the court below
+    ("SCC", "[1] It matters. III. Judicial History B. Ontario Court of Appeal, 2013 ONCA 180, 114 O.R. (3d) 779", ["ON"]),
+    ("SCC", "B. Judgments Below (2) Nova Scotia Court of Appeal: 2013 NSCA 66", ["NS"]),
+    # through the Federal Courts: no province, whatever is named later
+    ("SCC", "on appeal from the federal court of appeal Labour relations — Quebec. Heard on appeal from the Court of Appeal for Ontario", None),
+    # a province named in passing is not an origin
+    ("SCC", "[22] In R. v. Weir, 2001 ABCA 181, the Alberta Court of Appeal confirmed the warrant.", None),
+    # other federal courts and tribunals: where the case was heard
+    ("TCC", "PLACE OF HEARING: Cranbrook, British Columbia DATE OF HEARING: September 1, 2005", ["BC"]),
+    ("CHRT", "Place of Hearing: April 13 to 17, 2015 August 24 to 26, 2015 Toronto, Ontario Final written submissions", ["ON"]),
+    ("FC", "PLACE OF HEARING: oTTAWA, ONTARIO Quebec, QUEBEC DATE OF HEARING: JUNE 10 TO 12, 2025", ["ON", "QC"]),
+    ("FCA", "Heard at Winnipeg, Manitoba, on June 25, 2013. Judgment delivered at Ottawa, Ontario, on July 5", ["MB"]),
+    ("TCC", "[1] These appeals were heard on common evidence at Bathurst, New Brunswick, on October 13, 2000.", ["NB"]),
+    ("FC", "PLACE OF HEARING: HELD BY VIDEOCONFERENCE DATE OF HEARING: June 7, 2022 SOLICITORS: Toronto, Ontario", None),
+    ("TCC", "PLACE OF HEARING: DATE OF HEARING: REASONS FOR ORDER BY: Webb J. Ontario", None),
+    ("SST", "[1] The Claimant lives in Ontario.", None),
+])
+def test_origin_of_a_federal_case(court, text, provinces):
+    text = "Some v. Case\n" + text
+    got = origin(text, "x", court, "federal")
+    assert (got and got["provinces"]) == provinces
+    if got:
+        assert got["basis"] == ("appeal" if court == "SCC" else "hearing")
+        assert " ".join(text[got["quote"]["at"]:].split()).startswith(got["quote"]["text"])
+
+
+def test_origin_is_only_for_federal_cases():
+    assert origin("PLACE OF HEARING: Toronto, Ontario", "x", "ONSC", "ON") is None
+
+
+def test_reviewed_origins():
+    assert set(_reviewed_origins().values()) <= PROVINCE_CODES  # a bare ON in the YAML would be True
+    assert origin("no court named", "2010 SCC 8", "SCC", "federal") == {"provinces": ["SK"], "basis": "appeal", "quote": None}
 
 
 def test_build_card_matches_loader_ids_and_skips_benchmark_labels():
