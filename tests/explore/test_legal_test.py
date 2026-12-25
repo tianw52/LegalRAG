@@ -6,7 +6,9 @@ import pytest
 
 from legalrag.explore import views
 from legalrag.explore.legal_test import tree_items, turn_reversed
-from legalrag.explore.schemas import LegalAnswer, LegalQuestion, LegalTestOutput, PlannedView, YesFollows
+from legalrag.explore.schemas import (
+    FactLink, FactLinksOutput, LegalAnswer, LegalQuestion, LegalTestOutput, PlannedView, View, YesFollows,
+)
 
 
 def to(next_id):
@@ -174,3 +176,26 @@ def test_a_question_that_decides_nothing_is_folded_away():
 ])
 def test_who_the_texts_talk_about(question, own):
     assert ("own situation" in views.reader_rule(question)) is own
+
+
+async def test_questions_are_tied_to_the_facts_they_ask_about(monkeypatch):
+    items = tree_items(LegalTestOutput(questions=[
+        ask("a", "Did you enter without permission?", to("b"), end("No offence")),
+        ask("b", "Were you told to leave?", end("An offence"), end("No offence"))]))
+    test = View(view_id="adhoc_0", kind="legal_test", source="agent", title="t", spec={"items": [n.model_dump() for n in items]})
+    facts = View(view_id="fact_toggle", kind="fact_toggle", source="llm", title="f",
+                 spec={"facts": [{"id": "f1", "text": "You had permission."}, {"id": "f2", "text": "You were told to leave."}]})
+    links = [FactLink(question_id=q, fact_id=f, when_true=w) for q, f, w in [
+        ("a", "f1", "no"), ("a", "f2", "yes"),  # a question keeps its first fact
+        ("b", "f1", "yes"), ("b", "f9", "yes"), ("b_yes", "f2", "yes"),  # used, unknown, not a question
+        ("b", "f2", "yes")]]
+
+    async def fake_run(*a, **k):
+        return FactLinksOutput(links=links)
+    monkeypatch.setattr(views, "_agent", lambda *a, **k: None)
+    monkeypatch.setattr(views, "run_agent", fake_run)
+    linked = await views.link_facts(test, facts)
+    got = {n["id"]: (n["fact_id"], n["fact_answer"]) for n in linked.spec["items"]}
+    assert got["a"] == ("f1", "no") and got["b"] == ("f2", "yes") and got["b_yes"] == (None, None)
+    assert linked.audit["linked_facts"] == 2
+    assert test.spec["items"][0]["fact_id"] is None  # the first copy went to the page already

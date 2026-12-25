@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
+from typing import Any
 
-from legalrag.explore.schemas import DecisionNode, LegalAnswer, LegalQuestion, LegalTestOutput, YesFollows
+from legalrag.explore.schemas import DecisionNode, FactLink, LegalAnswer, LegalQuestion, LegalTestOutput, YesFollows
 
 _ANSWER = re.compile(r"^(?:yes|no)(?:\s*[:,;.](?!\d)\s*|\s+[–-]\s+)", re.I)
 _ONWARD = re.compile(r"(?:proceed|continue|go|move|turn) (?:on |next )?(?:to|with)\b", re.I)
@@ -82,6 +83,22 @@ def tree_items(test: LegalTestOutput) -> list[DecisionNode]:
     if test.questions:
         place(follow(test.questions[0].id), None, None)
     return items
+
+
+def link_facts(items: list[dict[str, Any]], links: list[FactLink], fact_ids: set[str]) -> int:
+    """Note on each question which fact it asks about (in place); returns how many were linked.
+
+    A fact belongs to one question at most: the page keeps one answer for both.
+    """
+    questions = {n["id"]: n for n in items if n["node_type"] == "question"}
+    used: set[str] = set()
+    for link in links:
+        node = questions.get(link.question_id)
+        if node is None or node.get("fact_id") or link.fact_id not in fact_ids or link.fact_id in used:
+            continue
+        used.add(link.fact_id)
+        node["fact_id"], node["fact_answer"] = link.fact_id, link.when_true
+    return len(used)
 
 
 def _decides(q: LegalQuestion) -> bool:

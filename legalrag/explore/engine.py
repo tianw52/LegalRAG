@@ -354,6 +354,8 @@ class ExplorationEngine:
             self._task(trace, "fact_toggle", views.fact_toggle(ctx, valid_ids, trace)): "fact_toggle",
             self._task(trace, "plan", views.plan(ctx, trace)): "plan",
         }
+        facts: View | None = None
+        tests: list[View] = []  # legal tests waiting for the facts
         try:
             while pending:
                 done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
@@ -380,6 +382,15 @@ class ExplorationEngine:
                             pending[self._task(trace, f"adhoc_{i}:{pv.kind}", coro)] = f"adhoc_{i}"
                     elif isinstance(result, View):
                         yield {"event": "view", "view": result.model_dump()}
+                        if result.kind == "fact_toggle":
+                            facts = result
+                        elif result.kind == "legal_test" and not label.startswith("link_"):
+                            tests.append(result)
+                        while facts and facts.spec["facts"] and tests:
+                            test = tests.pop()  # sent again once its questions are tied to the facts
+                            name = f"link_{test.view_id}"
+                            coro = asyncio.wait_for(views.link_facts(test, facts, trace), timeout=self._extra_view_timeout)
+                            pending[self._task(trace, name, coro)] = name
         finally:
             # Client disconnected (or a new exploration replaced this one):
             # don't leave LLM calls running for a response nobody will read.

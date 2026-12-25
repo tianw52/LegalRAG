@@ -219,6 +219,17 @@ class YesFollows(BaseModel):
     yes: Literal["A", "B", "unclear"]
 
 
+class FactLink(BaseModel):
+    """A question of a legal test that asks about one of the facts on the page."""
+    question_id: str
+    fact_id: str = Field(description='Id of the fact, e.g. "f3".')
+    when_true: Literal["yes", "no"] = Field(description="The answer to the question when the fact is true.")
+
+
+class FactLinksOutput(BaseModel):
+    links: list[FactLink] = Field(description="Empty when no question asks about a fact.")
+
+
 class LegalTestOutput(BaseModel):
     """A legal test as the model writes it.  Both answers stand next to their question: with one flat list
     of tree nodes, models often put a Yes or No on the wrong branch.  legal_test.tree_items makes the tree."""
@@ -233,6 +244,8 @@ class DecisionNode(BaseModel):
     node_type: Literal["question", "outcome"]
     outcome: Literal["allowed", "prohibited", "conditional"] | None = None
     edge_label: str | None = Field(default=None, description="The answer to the parent's question that leads here.")
+    fact_id: str | None = Field(default=None, description="The fact (fact_toggle view) this question asks about.")
+    fact_answer: Literal["yes", "no"] | None = Field(default=None, description="The answer when that fact is true.")
     detail: str = ""
     evidence_ids: EvidenceIds
 
