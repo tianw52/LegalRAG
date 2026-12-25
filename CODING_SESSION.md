@@ -1534,3 +1534,13 @@ By choice, Sources has its heading, relevance strip, case table and full reader 
 short list and split reader. The dropdown filters and "More filters" stay and replace the old filter column.
 Also kept: "Jump to the decision" works when the outcome sentence is inside a matching passage, and "Try again" when a
 text cannot be loaded. The other tabs are unchanged.
+
+## 2026-12-25: The legal test as a real tree, clearer sections, 16px text
+
+- **Legal test:** drawn top down as in the chosen design (I2, I3): a question centred above its answers, yes and no side by
+  side. The old layout pushed every conclusion to the right and ran off the page. The small version on the Overview uses the same layout.
+- **Rules:** a diagram instead of nested text; click a part to read it. Both use `TreeDiagram.jsx` and `lib/tree.js`.
+- **Sections:** a thick ink rule starts each section, cards have a 2px edge, and there is more space between them (`--rule`, `--edge`).
+- **Text:** nothing under 16px. Sources keeps its components and layout; only its text size and page lines follow.
+- **Open:** in the saved demos no question of a legal test names its fact (`fact_id`), so answering a fact does not move the
+  test there. It needs `python scripts/build_demos.py --force` with the LLM.

@@ -152,7 +152,7 @@ function Views(props) {
         </>
       ) : (
         <>
-          <p className="muted">{cleanDetail(active.purpose, evidenceById)}</p>
+          {view.spec.type !== "statute_tree" && <p className="muted">{cleanDetail(active.purpose, evidenceById)}</p>}
           <DemoViz spec={view.spec} evidenceById={evidenceById} onOpen={openEvidence} chatOpen={chatOpen}
             onSelect={(s) => { setSelection(s); if (s) onLook(s.label); }} />
           {selection && !isOutline(view.spec) && (

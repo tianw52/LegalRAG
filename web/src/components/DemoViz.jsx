@@ -3,13 +3,15 @@ import "../vendor/viz-renderers.js"; // sets window.VizRenderers (Demo renderers
 import { makeSelection } from "../lib/selection.js";
 import { cleanSpec, isOutline } from "../lib/outline.js";
 import OutlineView from "./OutlineView.jsx";
+import RuleTree from "./RuleTree.jsx";
 
 // Draws an agent-built view spec: comparisons and concept maps with the Demo's renderers,
-// trees and sequences as an outline.  Items without evidence are hidden.  onSelect receives
+// rules as a diagram, sequences as an outline.  Items without evidence are hidden.  onSelect receives
 // a selection {label, detail, evidenceIds} (see lib/selection.js), or null when it is cleared.
 
 export default function DemoViz({ spec, evidenceById, onSelect, onOpen, chatOpen }) {
   if (!isOutline(spec)) return <DemoRenderer spec={spec} evidenceById={evidenceById} onSelect={onSelect} />;
+  if (spec.type === "statute_tree") return <RuleTree spec={spec} evidenceById={evidenceById} onSelect={onSelect} onOpen={onOpen} />;
   return <OutlineView key={(spec?.items || []).map((i) => i.id).join()} spec={spec} evidenceById={evidenceById} onSelect={onSelect} onOpen={onOpen} chatOpen={chatOpen} />;
 }
 

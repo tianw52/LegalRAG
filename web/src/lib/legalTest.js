@@ -58,23 +58,3 @@ export function testPath(roots, state) {
   }
   return { reached, end };
 }
-
-// Grid places: a question's next question goes below it, its conclusions and other branches to
-// the right.  {cells: [{node, col, row, from}], cols, rows}; from = the cell of its question.
-export function layoutTest(roots) {
-  const cells = [];
-  let rows = 0;
-  let cols = 0;
-  const place = (node, col, row, from) => {
-    const cell = { node, col, row, from };
-    cells.push(cell);
-    rows = Math.max(rows, row + 1);
-    cols = Math.max(cols, col + 1);
-    const down = node.children.find((c) => c.children.length) || (node.children.length > 1 ? node.children[1] : null);
-    let width = down ? place(down, col, row + 1, cell) : 1;
-    for (const c of node.children) if (c !== down) width += place(c, col + width, row, cell);
-    return width;
-  };
-  for (const r of roots) place(r, 0, rows, null);
-  return { cells, cols, rows };
-}
