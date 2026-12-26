@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import HeightDivider, { useHeight } from "../components/HeightDivider.jsx";
 import HubChart from "../components/HubChart.jsx";
 import KeepButton from "../components/KeepButton.jsx";
 import Legend from "../components/Legend.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import { Pending } from "../components/primitives.jsx";
 import { FACET_TITLE, caseColor, colorLegend, courtOrPlace, facetLabel, filterCases, outcomeLabel, runCases } from "../lib/cases.js";
 import { CHARTS } from "../lib/hub.js";
@@ -15,6 +17,7 @@ export default function HubTab(props) {
   const all = useMemo(() => runCases(run), [run.views]); // eslint-disable-line react-hooks/exhaustive-deps
   const [split, setSplit] = useState("succeeded");
   const [picked, setPicked] = useState(null);
+  const [height, sizing] = useHeight("hub-height", { initial: 350, min: 200, max: 800 });
   if (!all.length) return <section className="band">{run.done ? <p>No sources to compare.</p> : <Pending label="Finding sources…" />}</section>;
 
   const opts = { province, provinceLabel };
@@ -28,7 +31,7 @@ export default function HubTab(props) {
     setPicked(c.doc_id);
     onLook(c.case_name || c.citation, c.evidence_ids[0]);
   };
-  const chart = (id, more = { height: 350 }) => (
+  const chart = (id, more = { height }) => (
     <HubChart chart={id} all={all} cases={cases} filter={filter} setFilter={setFilter} {...opts} colorFor={colorFor}
       selectedId={current?.doc_id} onSelect={select} {...more} />
   );
@@ -46,7 +49,7 @@ export default function HubTab(props) {
         )}
       </header>
       {body || chart(id)}
-      {id === "jurisdiction" && <p className="small muted">Federal cases sit in the province where they began, when we know it.</p>}
+      {id === "jurisdiction" && <p className="small muted">Zoom in for the years, then for each source, oldest first. Federal cases sit in the province where they began, when we know it.</p>}
     </section>
   );
 
@@ -67,24 +70,34 @@ export default function HubTab(props) {
         <p>No source has all of these. <button type="button" className="link" onClick={() => setFilter({})}>Clear the filters</button></p>
       ) : big ? (
         <section className="hub-card big" aria-label={CHARTS[big].title}>
-          <header><h2 className="h-sub">{CHARTS[big].title}</h2>{keep(big)}</header>
+          <header>
+            <h2 className="h-sub">{CHARTS[big].title}</h2>
+            {big === "jurisdiction" && <span className="muted">Zoom in for the years, then for each source, oldest first.</span>}
+            {keep(big)}
+          </header>
           {chart(big, { height: 520, names: true })}
         </section>
       ) : (
-        <div className="hub-grid">
-          {card("year", { wide: true })}
-          {card("jurisdiction", { wide: true })}
-          {card("court")}
-          {card("outcome", {
-            body: chart("outcome", { facet: split }),
-            act: (
-              <span className="mini-switch" role="group" aria-label="Outcome by">
-                {SPLITS.map((s) => <button key={s.value} type="button" aria-pressed={split === s.value} onClick={() => setSplit(s.value)}>{s.label}</button>)}
-              </span>
-            ),
-          })}
-          {card("length")}
-          {card("laws")}
+        <div className="hub-charts">
+          <div className="hub-pair">
+            {card("year", { wide: true })}
+            <PaneDivider id="hub" label="Resize the Year and Jurisdiction charts" min={300} minOther={324} stackBelow={640} />
+            {card("jurisdiction", { wide: true, body: chart("jurisdiction", { height: height - 34 }) })}
+          </div>
+          <HeightDivider label="Resize the height of the Year and Jurisdiction charts" {...sizing} />
+          <div className="hub-grid">
+            {card("court")}
+            {card("outcome", {
+              body: chart("outcome", { facet: split }),
+              act: (
+                <span className="mini-switch" role="group" aria-label="Outcome by">
+                  {SPLITS.map((s) => <button key={s.value} type="button" aria-pressed={split === s.value} onClick={() => setSplit(s.value)}>{s.label}</button>)}
+                </span>
+              ),
+            })}
+            {card("length")}
+            {card("laws")}
+          </div>
         </div>
       )}
       {current && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import Legend from "../components/Legend.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import BeadMap from "../components/map/BeadMap.jsx";
 import { Segmented } from "../components/primitives.jsx";
 import { countJurisdictions } from "../lib/beadMap.js";
@@ -106,6 +107,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
           </div>
           <p className="small muted home-foot">General information, not legal advice.</p>
         </section>
+        <PaneDivider id="home" label="Resize the search column" sized="prev" min={340} minOther={400} />
         <section className="home-map" aria-label="The collection">
           {points && (
             <>

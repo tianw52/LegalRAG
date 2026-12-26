@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Legend from "../components/Legend.jsx";
 import FilterBar from "../components/FilterBar.jsx";
 import KeepButton from "../components/KeepButton.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import NearbyMap from "../components/charts/NearbyMap.jsx";
 import { Pending } from "../components/primitives.jsx";
 import { caseColor, colorLegend, hasOutcomes, runCases } from "../lib/cases.js";
@@ -140,6 +141,7 @@ export default function CorpusMapTab({
           </label>
         </Legend>
       </div>
+      <PaneDivider id="similar" label="Resize the list of cases" min={280} minOther={480} stackBelow={960} />
       <aside className="similar-side">
         {missed.length > 0 && (
           <section>

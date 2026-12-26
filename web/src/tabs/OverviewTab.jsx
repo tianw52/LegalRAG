@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import PaneDivider from "../components/PaneDivider.jsx";
 import PlaceMap from "../components/charts/PlaceMap.jsx";
 import { FactDot, FactLegend } from "../components/FactRows.jsx";
 import KeepButton from "../components/KeepButton.jsx";
@@ -46,6 +47,7 @@ export default function OverviewTab(props) {
             </>
           ) : <p>No sources were found. Try all of Canada, or put the question another way.</p>}
         </div>
+        <PaneDivider id="overview" label="Resize the side column" min={300} minOther={440} stackBelow={880} />
         <aside className="over-side">
           <QuickQuestions {...props} facts={facts} />
           {ranked.length > 0 && (

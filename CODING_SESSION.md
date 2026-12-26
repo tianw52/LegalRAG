@@ -1544,3 +1544,34 @@ text cannot be loaded. The other tabs are unchanged.
 - **Text:** nothing under 16px. Sources keeps its components and layout; only its text size and page lines follow.
 - **Open:** in the saved demos no question of a legal test names its fact (`fact_id`), so answering a fact does not move the
   test there. It needs `python scripts/build_demos.py --force` with the LLM.
+
+## 2026-12-26: Draggable borders between the major panes
+
+- **`PaneDivider.jsx`** goes between two panes of a flex row: Home and the search progress (one shared width), Overview,
+  Facts and legal test, Similar cases, Sources, and the Ask panel. Widths are clamped so both panes stay usable (`lib/panes.js`).
+- Until the user drags, `theme.css` decides the widths as before. Dragged widths are kept in localStorage (`legalrag.pane.*`).
+- Arrow keys move a focused divider; double click or Enter resets it. No divider at 960 px or less, or where panes stack.
+- **Checked** in headless Chrome with a saved demo and a stubbed profile: drag, limits, reset, reload, Ask open and closed, 800 px.
+  **Not checked:** touch screens, Safari, Firefox.
+
+## 2026-12-26 (cont.): More space on Sources
+
+- Heading, filters, chart, table rows, case card, text, citations and similar cases have roughly twice the space. The shared
+  heading and filter bar change only under `.sources-tab`.
+- Outcomes take up to two lines in the table. A table narrower than 680 px drops the Length column (it is in the case card).
+- **Checked** in headless Chrome with a saved demo at 375, 1100 and 1440 px: nothing overflows.
+
+## 2026-12-26 (cont.): Case Hub, Jurisdiction can be resized and moved
+
+- **Size:** a border between Year and Jurisdiction (`PaneDivider`) and one under them for the height (`HeightDivider`), both remembered.
+- **Map:** `JurisdictionMap.jsx` wraps `PlaceMap` with drag, zoom (buttons, pinch, Ctrl + wheel; a plain wheel only when enlarged),
+  keyboard and hover details. Provinces filter as well as bubbles: a province picks its largest jurisdiction. Geometry: `lib/mapBox.js`.
+- Overview and My board keep the still map.
+- **Checked** in headless Chrome with a saved demo at 1440 and 375 px. **Not checked:** pinch on a real touch screen.
+
+## 2026-12-26 (cont.): The Jurisdiction map opens into years and single sources
+
+- Zooming in, a jurisdiction's bubble becomes one row for each period (from 1.45x), then one dot for each source, oldest first
+  (from 2.2x); `lib/placeDots.js`. A place opens only as far as its neighbours leave room (`fitLevels`).
+- A period bubble filters to that jurisdiction and those years; a dot selects its source. "+" zooms toward the province with the most sources.
+- **Checked** in headless Chrome with two saved demos (2 and 6 places).
