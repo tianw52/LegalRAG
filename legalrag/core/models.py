@@ -58,7 +58,16 @@ class LegalDocumentMetadata(BaseModel):
     year: int | None = None
     pages: int | None = None
     url: str | None = None               # CanLII source URL
-    jurisdiction: str | None = None      # for future use
+    jurisdiction: str | None = None      # province code, "federal" or "unknown"
+    # Statutes (legalrag/ingestion/a2aj_laws_loader.py); empty when the source doesn't say
+    alt_citation: str | None = None      # e.g. "A-0.6" (federal consolidated citation)
+    document_date: date | None = None    # meaning differs by source; never show as "last amended"
+    text_as_of: date | None = None       # when the text was collected: the date to show users
+    status: str | None = None            # "no_live_sections" or empty; never "in force"
+    source_url: str | None = None        # as given by the source (``url`` is the readable link)
+    license: str | None = None
+    dataset: str | None = None           # "a2aj-laws" or "canlegal"
+    language: str | None = None          # language of the text: "en" or "fr"
     extra: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -96,6 +105,11 @@ class Chunk(BaseModel):
     text: str
     char_start: int | None = None
     char_end: int | None = None
+    # Statutes only (legalrag/ingestion/act_chunker.py)
+    section_labels: list[str] = Field(default_factory=list)   # e.g. ["7", "7.1", "8"]
+    sections: list[dict[str, Any]] = Field(default_factory=list)  # {label, heading, start, end}: offsets into the full text
+    part_heading: str | None = None      # nearest Part or Division heading above
+    section_part: str | None = None      # "2/5" when one long section is split
     # None only during intermediate construction in the chunker; always set before indexing
     metadata: LegalDocumentMetadata | None = None
     embedding: list[float] | None = None

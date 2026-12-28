@@ -19,6 +19,7 @@ dependencies = [
     "transformers>=4.51.0",    # Qwen3 support
     "torch>=2.2.0",
     "huggingface_hub>=0.23.0", # CanLegalRAGBench download
+    "pyarrow>=15.0.0",         # a2aj/canadian-laws parquet files (statutes)
     # Schema / validation
     "pydantic>=2.7.0",
     "pydantic-settings>=2.3.0",

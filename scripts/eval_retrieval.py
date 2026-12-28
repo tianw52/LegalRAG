@@ -16,7 +16,12 @@ Metrics, averaged over questions (documents, not chunks):
 * ``hit@10``: at least one ground-truth document among the first 10;
 * ``mrr``: 1 / rank of the first ground-truth document (0 if none retrieved);
 * ``docs``: distinct documents in the retrieved chunks (how many cases a
-  question can show).
+  question can show);
+* ``case_chunks`` / ``statute_chunks``: retrieved chunks of each type.
+
+``--doc-types case`` searches cases only.  ``--aliases FILE`` maps ground-truth
+documents that an index replaces by another copy (``data/ingest/law_aliases.json``
+from ``scripts/build_chunks.py``: CanLegal's laws → the A2AJ Acts).
 
 The benchmark labels (``ground_truth_query_ids`` in documents.json) are read
 here only, for offline evaluation, and never by anything the app shows.
@@ -51,6 +56,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--query-prefix", default="", help="Only if the embedding model card asks for one")
     p.add_argument("--top-k", type=int, default=60, help="Chunks retrieved per question (app: 60)")
     p.add_argument("--rerank", action="store_true", help="Rerank with EXPLORE_RERANKER_MODEL, as the app does")
+    p.add_argument("--doc-types", nargs="+", choices=["case", "statute"], default=None, help="Search only these types")
+    p.add_argument("--aliases", default=None, help="JSON {ground-truth doc_id: doc_id that replaces it in this index}")
     p.add_argument("--data-dir", default="data/CanLegalRAGBench")
     p.add_argument("--limit", type=int, default=None, help="Only the first N questions")
     p.add_argument("--out", default=None, help="Write per-question results + summary as JSON")
@@ -79,6 +86,10 @@ def ground_truth(data_dir: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
     return questions, truth
 
 
+def apply_aliases(truth: dict[str, set[str]], aliases: dict[str, str]) -> dict[str, set[str]]:
+    return {qid: {aliases.get(d, d) for d in docs} for qid, docs in truth.items()}
+
+
 def doc_ranking(chunks) -> list[str]:
     """Distinct doc_ids in order of their best chunk (the list is already sorted best first)."""
     seen: dict[str, None] = {}
@@ -99,6 +110,8 @@ def score(ranked_docs: list[str], gold: set[str]) -> dict[str, float]:
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     questions, truth = ground_truth(Path(args.data_dir))
+    if args.aliases:
+        truth = apply_aliases(truth, json.loads(Path(args.aliases).read_text(encoding="utf-8")))
     qids = list(questions)[: args.limit]
 
     embedder = build_embedder(model_name=args.embedding_model, provider=args.embedding_provider)
@@ -115,16 +128,20 @@ def main(argv: list[str] | None = None) -> None:
     rows, t0 = [], time.perf_counter()
     for i, qid in enumerate(qids, start=1):
         text = questions[qid]
-        chunks = retriever.retrieve(StructuredQuery(raw_query=text, reformulated_query=text))
+        chunks = retriever.retrieve(StructuredQuery(raw_query=text, reformulated_query=text,
+                                                    doc_type_filter=args.doc_types))
         if reranker:
             chunks = reranker.rerank(text, chunks, top_n=len(chunks))
-        rows.append({"query_id": qid, **score(doc_ranking(chunks), truth[qid])})
+        types = [rc.chunk.metadata.doc_type for rc in chunks]
+        rows.append({"query_id": qid, **score(doc_ranking(chunks), truth[qid]),
+                     "case_chunks": types.count("case"), "statute_chunks": types.count("statute")})
         if i % 50 == 0:
             print(f"  {i}/{len(qids)} questions, {time.perf_counter() - t0:.0f} s")
 
     keys = [k for k in rows[0] if k != "query_id"]
     summary = {k: round(statistics.mean(r[k] for r in rows), 4) for k in keys}
     setup = {"index": args.index_name, "embedding_model": args.embedding_model, "top_k": args.top_k,
+             "doc_types": args.doc_types, "aliases": args.aliases,
              "rerank": settings.explore.reranker_model if reranker else None, "questions": len(rows),
              "seconds": round(time.perf_counter() - t0)}
     print(json.dumps({"setup": setup, "summary": summary}, indent=2))

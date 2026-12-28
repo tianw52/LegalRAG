@@ -210,6 +210,18 @@ FastAPI (`legalrag/api/app.py`) → `legalrag/explore/`. Index `canlegal-qwen3`
 
 ---
 
+### Cases + statutes index (`legal-qwen3-v1`, not live yet)
+
+Runbook: `docs/lab_phase1_acts.md`. The live site still uses `canlegal-qwen3`; switching needs its own approval.
+
+```bash
+python scripts/build_chunks.py                                      # data/ingest/chunks.jsonl + law_aliases.json, with checks
+python scripts/load_chunks.py --index-name legal-qwen3-v1 --check-against canlegal-qwen3   # same embedder?
+python scripts/load_chunks.py --index-name legal-qwen3-v1 --batch-size 32                  # run again after a stop
+```
+
+---
+
 ## Architecture
 
 Diagrams and a step-by-step example: `legalrag/README.md`.
@@ -243,6 +255,10 @@ formulate (LLM, formulator.yaml) → OpenSearchRetriever (kNN, profile jurisdict
 | `legalrag/core/models.py` | Shared Pydantic schemas + `stable_id()` + `doc_id_from_citation()` |
 | `legalrag/core/interfaces.py` | Abstract base classes for every swappable component |
 | `legalrag/ingestion/canlegal_loader.py` | `CanLegalRAGBenchLoader` + jurisdiction tagging (`canlegal_courts.yaml`) |
+| `legalrag/ingestion/a2aj_laws_loader.py` | `A2AJLawsLoader`: English Acts from `a2aj/canadian-laws` (parquet), readable links, stubs skipped |
+| `legalrag/ingestion/act_chunker.py` | `ActChunker`: finds each section in the full text and packs whole sections into chunks ≤1,024 chars, with `section_labels`, `sections` (offsets) and `part_heading`; `embedding_text()` adds the Act's name for embedding only |
+| `legalrag/ingestion/canlegal_law_aliases.yaml` | The 35 CanLegal laws replaced by the A2AJ copy |
+| `scripts/build_chunks.py`, `scripts/load_chunks.py` | Cases + Acts index (`legal-qwen3-v1`): build and check `data/ingest/chunks.jsonl`, then embed and load it (restartable) |
 | `legalrag/ingestion/case_cards.py` | Deterministic per-document case cards (court level, parties, header fields, cited cases/statutes, …); built by `scripts/build_case_cards.py` → `data/app/case_cards.jsonl` + index `canlegal-cases`. Statutes take two passes: `StatuteLexicon.build()` over the corpus, then per case (jurisdiction, "the Act" references). `origin`: the province a federal case came from; CARD_VERSION 4 |
 | `legalrag/ingestion/case_outcomes.py` | LLM case outcome (group, succeeded, ruling, verified quote), run once by `scripts/build_case_outcomes.py` → `data/app/case_outcomes.jsonl`; merged into the cards (CARD_VERSION 2) |
 | `legalrag/explore/cases.py` | Cases per question: dedup (≤3 chunks/case), MaxP relevance, per-question bands (μ, μ+σ), generator passages, compact case cards via mget (all statutes with keys, `cites` limited to the question's cases) |
@@ -313,6 +329,10 @@ stored together, distinguished by `is_parent` (the exploration index is flat: ch
 | `chunk_id`, `doc_id`, `parent_chunk_id` | `keyword` | Linkage fields |
 
 Also stored (exploration index): `court_abbrev`, `jurisdiction`, `doc_type`, `year`, `case_name`, `url`.
+
+Only written when they have a value, so older indexes don't have them (`legal-qwen3-v1` does): `dataset`
+(`a2aj-laws` / `canlegal`), `language`, and for Acts `alt_citation`, `document_date` (never show as "last amended"),
+`text_as_of` (the date to show), `status`, `source_url`, `license`, `section_labels`, `sections`, `part_heading`, `section_part`.
 
 ---
 

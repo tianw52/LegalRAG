@@ -43,6 +43,8 @@ logs/*.log
 
 # CanLegalRAGBench corpus (downloaded from HF Hub) + exploration app runtime data
 data/CanLegalRAGBench/
+data/a2aj-laws/
+data/ingest/
 data/app/
 
 # OpenSearch snapshot repository (bind-mounted into the container)
