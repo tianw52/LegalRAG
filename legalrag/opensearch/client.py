@@ -205,6 +205,19 @@ class OpenSearchClient:
                     "year": {"type": "integer"},
                     "case_name": {"type": "text", "fields": {"raw": {"type": "keyword"}}},
                     "url": {"type": "keyword", "index": False},
+                    "source_url": {"type": "keyword", "index": False},
+                    "alt_citation": {"type": "keyword"},
+                    "document_date": {"type": "date", "format": "yyyy-MM-dd"},
+                    "text_as_of": {"type": "date", "format": "yyyy-MM-dd"},
+                    "status": {"type": "keyword"},
+                    "license": {"type": "keyword"},
+                    "dataset": {"type": "keyword"},
+                    "language": {"type": "keyword"},
+                    # Statute sections: labels are searchable, the offsets are only stored
+                    "section_labels": {"type": "keyword"},
+                    "sections": {"type": "object", "enabled": False},
+                    "part_heading": {"type": "keyword"},
+                    "section_part": {"type": "keyword"},
                     # Dense vector for ANN search
                     "embedding": {
                         "type": "knn_vector",
@@ -458,7 +471,7 @@ class OpenSearchClient:
         )
         return [h["_source"] for h in resp["hits"]["hits"]]
 
-    def iter_vectors(self, fields: list[str], batch: int = 1000):
+    def iter_vectors(self, fields: list[str], batch: int = 1000, filters: dict[str, Any] | None = None):
         """Yield the _source (*fields* + embedding) of every child chunk (offline scripts only).
 
         Pages with ``search_after`` on chunk_id, not a scroll: on OpenSearch 3.4 with the k-NN
@@ -467,7 +480,8 @@ class OpenSearchClient:
         """
         after = None
         while True:
-            body = {"query": {"term": {"is_parent": False}}, "_source": [*fields, "embedding"],
+            query = {"bool": {"filter": [{"term": {"is_parent": False}}, *_filter_clauses(filters)]}}
+            body = {"query": query, "_source": [*fields, "embedding"],
                     "size": batch, "sort": [{"chunk_id": "asc"}]}
             if after is not None:
                 body["search_after"] = after
@@ -477,6 +491,21 @@ class OpenSearchClient:
             for h in hits:
                 yield h["_source"]
             after = hits[-1]["sort"]
+
+    def iter_chunk_ids(self, batch: int = 10_000):
+        """Yield the ``_id`` of every chunk, paged with ``search_after`` (no vectors, no scroll)."""
+        body: dict[str, Any] = {"query": {"match_all": {}}, "_source": False, "size": batch, "sort": [{"chunk_id": "asc"}]}
+        while hits := self._client.search(index=self.index_name, body=body)["hits"]["hits"]:
+            for h in hits:
+                yield h["_id"]
+            body["search_after"] = hits[-1]["sort"]
+
+    def refresh(self) -> None:
+        self._client.indices.refresh(index=self.index_name, request_timeout=600)
+
+    def set_refresh_interval(self, value: str | None) -> None:
+        """``"-1"`` turns refreshing off for a bulk load; None restores the default."""
+        self._client.indices.put_settings(index=self.index_name, body={"index": {"refresh_interval": value}})
 
     def document_fields(self, fields: list[str], limit: int = 5000) -> dict[str, dict[str, Any]]:
         """``{doc_id: {field: value}}`` read from one passage of every document."""
