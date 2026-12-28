@@ -1,19 +1,21 @@
-// The walkthrough for new users (components/Walkthrough.jsx): what each step says, when a part
+// The walkthrough for new users (components/Walkthrough.jsx): what each step says, when it
 // starts by itself, and where its card goes.  A step lights the element with data-guide="<id>".
 import { readStored, writeStored } from "./storage.js";
 
 const GAP = 20; // between the lit section and the card
 const MARGIN = 16; // the card's distance from the window's edges
 
+// Part 1, on Home
 export const homeSteps = (hasProvince) => [
   { id: "ask", side: "above", title: "Ask in your own words", text: "Describe what happened, as you would tell a friend. You don't need legal terms." },
   {
     id: "where", side: "right", title: "Choose where to search",
     text: hasProvince ? "We start with your province and federal law. You can change that here." : "We start with all of Canada. You can choose one province here.",
   },
-  { id: "examples", side: "above", title: "Not sure what to ask?", text: "Open an example to see a finished result. Or skip this and ask your own question.", action: "Open an example" },
+  { id: "examples", side: "above", title: "Not sure what to ask?", text: "These are ready to open at any time. We'll use one to show you a finished result.", action: "Open an example" },
 ];
 
+// Part 2, on the Overview of a prepared example
 export const RESULT_STEPS = [
   { id: "answer", side: "right", title: "Start with the short answer", text: "Sums up what the sources say. It is general information, not legal advice." },
   { id: "sources", side: "right", title: "See what it is based on", text: "Each bar is a case or a law. Click one to see a quote from it." },
@@ -22,14 +24,13 @@ export const RESULT_STEPS = [
   { id: "chat", side: "left", pad: 0, title: "Ask about anything here", text: "Open this on any tab. Answers link to your sources." },
 ];
 
-// Each part ("home", "result") starts by itself once per user in this browser.
-const key = (userId, part) => `legalrag.walkthrough.${userId}.${part}`;
-export function firstTime(userId, part) {
-  if (readStored(key(userId, part))) return false;
-  writeStored(key(userId, part), "1");
+// It starts by itself once per user in this browser.
+export function firstTime(userId) {
+  const key = `legalrag.walkthrough.${userId}`;
+  if (readStored(key)) return false;
+  writeStored(key, "1");
   return true;
 }
-export const showAgain = (userId, part) => writeStored(key(userId, part), null);
 
 // The lit area: the section and `pad` around it, as far as the window shows it.
 export function litArea(rect, pad, view) {

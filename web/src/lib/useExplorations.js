@@ -68,11 +68,13 @@ export function useExplorations(userId = null, activeId = null) {
     [runs]
   );
 
+  const closeRun = useCallback((id) => setRuns((rs) => rs.filter((r) => r.id !== id)), []);
+
   const forget = useCallback(() => {
     abortRef.current?.abort();
     forgetRuns(sessionArea(), userId);
   }, [userId]);
 
   const active = runs.find((r) => r.id === activeId) || null;
-  return { runs, active, explore, openDemo, updateRun, forget };
+  return { runs, active, explore, openDemo, closeRun, updateRun, forget };
 }

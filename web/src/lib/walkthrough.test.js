@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { firstTime, homeSteps, litArea, placeCard, scrollFor, showAgain } from "./walkthrough.js";
+import { firstTime, homeSteps, litArea, placeCard, scrollFor } from "./walkthrough.js";
 
 const DESKTOP = { w: 1440, h: 900 };
 const PHONE = { w: 390, h: 844 };
@@ -55,14 +55,11 @@ test("the text about the search area follows the profile", () => {
   assert.match(where(false), /all of Canada/);
 });
 
-test("each part starts by itself once per user, until it is asked for again", () => {
+test("it starts by itself once per user", () => {
   const kept = new Map();
   globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-  assert.equal(firstTime("a", "home"), true);
-  assert.equal(firstTime("a", "home"), false);
-  assert.equal(firstTime("a", "result"), true);
-  assert.equal(firstTime("b", "home"), true);
-  showAgain("a", "result");
-  assert.equal(firstTime("a", "result"), true);
+  assert.equal(firstTime("a"), true);
+  assert.equal(firstTime("a"), false);
+  assert.equal(firstTime("b"), true);
   delete globalThis.localStorage;
 });

@@ -13,7 +13,7 @@ export default function AppHeader({ onHome, center, right }) {
   );
 }
 
-// Account button with a small menu (walkthrough, when the page has one / edit profile / log out).
+// Account button with a small menu (walkthrough / edit profile / log out).
 export function ProfileControls({ profile, onGuide, onEditProfile, onLogout }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -42,11 +42,9 @@ export function ProfileControls({ profile, onGuide, onEditProfile, onLogout }) {
       {open && (
         <div className="menu" role="menu">
           <span className="muted">Signed in as {profile.display_name}</span>
-          {onGuide && (
-            <button type="button" role="menuitem" onClick={() => { setOpen(false); onGuide(); }}>
-              Show me around
-            </button>
-          )}
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onGuide(); }}>
+            Show me around
+          </button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onEditProfile(); }}>
             Edit profile
           </button>

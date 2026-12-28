@@ -13,7 +13,7 @@ import { coverageNote } from "../lib/coverage.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
 import { TAB_LABEL, tabId } from "../lib/tabs.js";
-import { RESULT_STEPS, firstTime } from "../lib/walkthrough.js";
+import { RESULT_STEPS } from "../lib/walkthrough.js";
 import { whereOf } from "../lib/where.js";
 import BoardTab from "../tabs/BoardTab.jsx";
 import CorpusMapTab from "../tabs/CorpusMapTab.jsx";
@@ -37,7 +37,7 @@ const SUGGESTIONS = {
 // One exploration, split into tabs.  Every tab reads the same run state
 // (lib/exploration.js); "source" links jump to the Sources tab's reader.
 // The Ask panel (chat) opens beside every tab and follows what you look at.
-export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, onExplore, onChangeSearch, updateRun }) {
+export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, guide, onGuideLeave, onGuideEnd, onExplore, onChangeSearch, updateRun }) {
   const tab = tabId(nav.tab);
   const focusId = nav.focusId || null; // evidence id shown in the Sources reader
   const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
@@ -46,7 +46,6 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
   const [enlarged, setEnlarged] = useState(null); // view_id of a chart opened from the chat or the board
   const [focusAsk, setFocusAsk] = useState(0);
   const [now, setNow] = useState(Date.now());
-  const [guide, setGuide] = useState(false);
 
   // Re-render while building so progress estimates move
   useEffect(() => {
@@ -85,19 +84,8 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
     if (chatOpen) setSeen(answered);
   }, [chatOpen, answered]);
 
-  // The walkthrough explains a finished result on the Overview; going elsewhere ends it
-  const finished = Boolean(run.done && run.plan);
-  useEffect(() => {
-    if (tab !== "overview" || chatOpen) setGuide(false);
-    else if (finished && !showTrace && firstTime(profile.user_id, "result")) setGuide(true);
-  }, [tab, chatOpen, finished, showTrace, profile.user_id]);
-  const showAround = () => {
-    setChatOpen(false);
-    if (tab !== "overview") openTab("overview");
-    setGuide(true);
-  };
-
   const askNow = () => {
+    if (guide) onGuideLeave();
     setChatOpen(true);
     setFocusAsk((n) => n + 1);
   };
@@ -126,7 +114,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
 
   return (
     <div className="page">
-      {renderHeader(<TabNav tab={tab} ready={progress.ready} badge={run.board?.length || 0} onOpen={openTab} />, finished ? showAround : null)}
+      {renderHeader(<TabNav tab={tab} ready={progress.ready} badge={run.board?.length || 0} onOpen={openTab} />)}
       {!run.done && (tab !== "overview" || run.plan) && (
         <div className="progress run-progress" role="progressbar" aria-label="Search progress" aria-valuenow={progress.pct} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${progress.pct}%` }} />
@@ -182,7 +170,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
       {showTrace && run.traceId && (
         <TracePanel traceId={run.traceId} live={!run.done} onClose={() => setShowTrace(false)} />
       )}
-      {guide && <Walkthrough steps={RESULT_STEPS} onClose={() => setGuide(false)} />}
+      {guide && <Walkthrough steps={RESULT_STEPS} onClose={onGuideEnd} />}
     </div>
   );
 }

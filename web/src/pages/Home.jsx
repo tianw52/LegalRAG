@@ -17,11 +17,11 @@ const MIN_QUESTION = 3;
 // Home: the map with the choice of where to search on top, the question below.  The map shows
 // every document of the collection; the lit ones are those the search will cover.  The line
 // between the two moves, and the corner of the text box sizes the question.
+//   guide  the walkthrough's part 1 is open; onGuideEnd(example) goes on with that example's result
 //   ask  {question, where}, kept in App so "Change search" can bring a question back here
-export default function Home({ renderHeader, userId, hasProvince, ask, setAsk, runs, province, onExplore, onExample, onGuideExample, onOpenRun }) {
+export default function Home({ header, userId, hasProvince, guide, onGuide, onGuideEnd, ask, setAsk, runs, province, onExplore, onExample, onOpenRun }) {
   const [examples, setExamples] = useState([]);
   const [loaded, setLoaded] = useState(false); // the examples, or that there are none
-  const [guide, setGuide] = useState(false);
   const [list, setList] = useState(runs.length ? "runs" : "examples");
   const askRef = useRef(null);
   const textRef = useRef(null);
@@ -38,8 +38,9 @@ export default function Home({ renderHeader, userId, hasProvince, ask, setAsk, r
     api.examples(province).then(setExamples).catch(() => setExamples([])).finally(() => setLoaded(true));
   }, [province]);
   useEffect(() => {
-    if (loaded && firstTime(userId, "home")) setGuide(true);
-  }, [loaded, userId]);
+    if (loaded && firstTime(userId)) onGuide();
+  }, [loaded, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prepared = examples.find((ex) => ex.demo); // the walkthrough goes on with its result
 
   const points = map?.points;
   const counts = useMemo(() => (points ? countJurisdictions(points) : null), [points]);
@@ -56,7 +57,7 @@ export default function Home({ renderHeader, userId, hasProvince, ask, setAsk, r
 
   return (
     <div className="page home">
-      {renderHeader(loaded ? () => setGuide(true) : null)}
+      {header}
       <main className="home-main">
         <section className="home-map" aria-label="Where to search">
           <div className="where" data-guide="where">
@@ -110,7 +111,7 @@ export default function Home({ renderHeader, userId, hasProvince, ask, setAsk, r
               <button type="submit" className="btn primary" disabled={!ready}>Search</button>
             </div>
           </form>
-          <div className="home-list" data-guide={examples.length > 0 ? "examples" : undefined}>
+          <div className="home-list" data-guide={prepared ? "examples" : undefined}>
             {runs.length > 0 ? (
               <Segmented label="Show" value={list} onChange={setList}
                 options={[{ value: "runs", label: "Your searches" }, { value: "examples", label: "Examples" }]} />
@@ -140,9 +141,9 @@ export default function Home({ renderHeader, userId, hasProvince, ask, setAsk, r
           </div>
         </section>
       </main>
-      {guide && (
-        <Walkthrough steps={homeSteps(hasProvince)} onClose={() => setGuide(false)}
-          onStep={(id) => id === "examples" && setList("examples")} onAction={() => onGuideExample(examples[0])} />
+      {guide && loaded && (
+        <Walkthrough steps={homeSteps(hasProvince)} onStep={(id) => id === "examples" && setList("examples")}
+          onClose={() => onGuideEnd(prepared)} />
       )}
     </div>
   );

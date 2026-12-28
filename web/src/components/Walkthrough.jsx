@@ -14,9 +14,9 @@ const stopsIn = (el) => [el, ...el.querySelectorAll(STOPS)].filter((e) => e.matc
 // One section of the page lit, the rest under a shade, and a card that explains the section
 // (lib/walkthrough.js).  The lit section keeps working; the shade takes the other clicks.
 // Steps whose section is not on the page are left out.
-//   onStep(id)    a step is shown
-//   onAction(id)  the last step's own button, when it has one (`action`); else it closes
-export default function Walkthrough({ steps: all, onStep, onAction, onClose }) {
+//   onStep(id)  a step is shown
+//   onClose     Skip, Escape or the last step's button
+export default function Walkthrough({ steps: all, onStep, onClose }) {
   const [steps, setSteps] = useState([]);
   const [index, setIndex] = useState(0);
   const [at, setAt] = useState(null); // {lit, card}
@@ -92,14 +92,14 @@ export default function Walkthrough({ steps: all, onStep, onAction, onClose }) {
         {card.side && <i className={`guide-arrow ${card.side}`} style={{ [card.side === "right" || card.side === "left" ? "top" : "left"]: card.arrow }} aria-hidden="true" />}
         <header>
           <h2 id="guide-title" className="h-sub">{step.title}</h2>
-          {(!last || step.action) && <button type="button" className="link muted" onClick={onClose}>Skip</button>}
+          {!last && <button type="button" className="link muted" onClick={onClose}>Skip</button>}
         </header>
         <p id="guide-text">{step.text}</p>
         <footer>
           <span className="muted grow">{index + 1} of {steps.length}</span>
           {index > 0 && <button type="button" className="link" onClick={() => setIndex(index - 1)}>Back</button>}
           <button ref={nextRef} type="button" className="btn primary"
-            onClick={() => (!last ? setIndex(index + 1) : step.action ? onAction(step.id) : onClose())}>
+            onClick={() => (last ? onClose() : setIndex(index + 1))}>
             {last ? step.action || "Done" : "Next"}
           </button>
         </footer>
