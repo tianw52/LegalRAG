@@ -11,21 +11,23 @@ import { useCorpusMap } from "../lib/useCorpusMap.js";
 import { inWhere, searchable, latestSearches } from "../lib/where.js";
 
 const MIN_QUESTION = 3;
-const TALL = 320; // px: from here on the question area counts as expanded
 
 // Home: the map with the choice of where to search on top, the question below.  The map shows
 // every document of the collection; the lit ones are those the search will cover.  The line
-// between the two moves, and "Expand" gives the question most of the page.
+// between the two moves, and the corner of the text box sizes the question.
 //   ask  {question, where}, kept in App so "Change search" can bring a question back here
 export default function Home({ header, ask, setAsk, runs, province, onExplore, onExample, onOpenRun }) {
   const [examples, setExamples] = useState([]);
   const [list, setList] = useState(runs.length ? "runs" : "examples");
-  const [askHeight, setAskHeight] = useState(null); // px; null: as high as the question needs
   const askRef = useRef(null);
+  const textRef = useRef(null);
   const { map, failed } = useCorpusMap();
   const { question, where } = ask;
-  const tall = askHeight >= TALL;
-  const expand = () => setAskHeight(Math.round(Math.max(TALL, window.innerHeight * 0.6, askRef.current.offsetHeight)));
+  // The line sizes the text box, like the corner of the box; without a height it fits the text
+  const resizeAsk = (height) => {
+    const text = textRef.current;
+    text.style.height = height == null ? "" : `${text.offsetHeight + height - askRef.current.offsetHeight}px`;
+  };
   const setWhere = (patch) => setAsk({ ...ask, where: { ...where, ...patch } });
 
   useEffect(() => {
@@ -86,16 +88,12 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
           )}
           {failed && <p className="muted map-off-note">The map is not available right now. You can still search.</p>}
         </section>
-        <SplitLine below={askRef} label="Size of the question area" onResize={setAskHeight} />
-        <section ref={askRef} className={`home-ask ${tall ? "tall" : ""}`} aria-label="Your question"
-          style={askHeight ? { "--ask-height": `${askHeight}px` } : undefined}>
+        <SplitLine below={askRef} label="Size of the question area" onResize={resizeAsk} />
+        <section ref={askRef} className="home-ask" aria-label="Your question">
           <form onSubmit={submit} className="ask-box">
-            <div className="ask-row">
-              <label htmlFor="q">Your question</label>
-              <button type="button" className="link" aria-expanded={tall}
-                onClick={() => (tall ? setAskHeight(null) : expand())}>{tall ? "Shrink" : "Expand"}</button>
-            </div>
-            <textarea id="q" rows={2} value={question} onChange={(e) => setAsk({ ...ask, question: e.target.value })}
+            <SplitLine corner below={askRef} onResize={resizeAsk} />
+            <label htmlFor="q">Your question</label>
+            <textarea ref={textRef} id="q" rows={2} value={question} onChange={(e) => setAsk({ ...ask, question: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) submit(e);
               }}
