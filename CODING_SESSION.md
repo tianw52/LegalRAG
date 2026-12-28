@@ -1583,7 +1583,7 @@ text cannot be loaded. The other tabs are unchanged.
 - **Bottom:** the question box with examples or own searches beside it.
 - **Movable line** between the two (`SplitLine.jsx`): drag it or use the arrow keys, double click to reset. The map keeps
   at least 250px; when it is low, the federal box and then the legend make way.
-- **Question box:** grows with the text, and "Expand" gives it 60% of the window. The page itself no longer scrolls.
+- **Question box:** grows with the text, and its bottom right corner can be dragged. The page itself no longer scrolls.
 - **1200px and narrower:** one column with the question first; below the map it would be far down the page.
 - Province names on the map are 16px (they are drawn on a canvas and were missed by the earlier 16px change).
 

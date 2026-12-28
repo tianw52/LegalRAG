@@ -665,12 +665,12 @@ span.src { text-decoration: none; cursor: default; }
 .split-line > i { position: absolute; left: 50%; top: 50%; width: 64px; height: 20px; border-radius: 10px; background: var(--ink); transform: translate(-50%, -50%); }
 .split-line > i::before { content: ""; position: absolute; inset: 7px 18px; border-block: 2px solid var(--paper); }
 .split-line:hover, .split-line:hover > i { background: var(--accent-ink); }
-.home-ask { flex: none; box-sizing: border-box; height: var(--ask-height, auto); min-height: 224px; max-height: max(224px, calc(100vh - 316px)); display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 40px; padding: 20px var(--gutter) 24px; }
+.home-ask { flex: none; box-sizing: border-box; min-height: 224px; max-height: max(224px, calc(100vh - 316px)); display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 40px; padding: 20px var(--gutter) 24px; }
 .ask-box { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--white); border: var(--edge); }
 .ask-box:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
 .ask-box label { font-weight: 600; }
 .ask-box { min-height: 0; }
-.ask-box textarea { flex: 1 1 auto; field-sizing: content; min-height: 58px; border: 0; padding: 0; background: none; resize: none; outline: none; font-size: 20px; line-height: 1.4; }
+.ask-box textarea { flex: 1 1 auto; field-sizing: content; min-height: 58px; border: 0; padding: 0; background: none; resize: vertical; outline: none; font-size: 20px; line-height: 1.4; }
 .ask-box ::placeholder { color: var(--faint); }
 .ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .where { position: relative; z-index: 2; align-self: flex-start; width: 440px; margin: 22px 0 0 var(--gutter); display: flex; flex-direction: column; gap: 12px; }
@@ -975,8 +975,7 @@ button.bar-row:hover { background: var(--hover); }
   .home { height: auto; }
   .home-map { flex-direction: column; container-type: normal; }
   .split-line { display: none; }
-  .home-ask { order: -1; height: auto; max-height: none; border-bottom: var(--rule); }
-  .home-ask.tall textarea { min-height: 45vh; }
+  .home-ask { order: -1; max-height: none; border-bottom: var(--rule); }
   .home-list .rows { flex: none; max-height: 148px; }
   .where { width: auto; max-width: 440px; margin-right: var(--gutter); }
   .map-key { position: static; flex-flow: row wrap; gap: 6px 20px; padding: 0 var(--gutter) 24px; }
