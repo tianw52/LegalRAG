@@ -7,6 +7,7 @@ child chunks (embedded, used for kNN retrieval).
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 from legalrag.core.interfaces import BaseIndexer
 from legalrag.core.models import Chunk
@@ -16,6 +17,15 @@ logger = logging.getLogger(__name__)
 
 # Parent chunks have no embedding; they are stored text-only for context fetch.
 _PARENT_CHUNK_INDEX_SUFFIX = "_parents"
+
+# Written only when they have a value, so indexes without statutes keep their fields as they are.
+_OPTIONAL_METADATA = ("alt_citation", "document_date", "text_as_of", "status", "source_url", "license", "dataset", "language")
+_OPTIONAL_CHUNK = ("section_labels", "sections", "part_heading", "section_part")
+
+
+def _optional_fields(chunk: Chunk) -> dict:
+    values = {f: getattr(chunk.metadata, f) for f in _OPTIONAL_METADATA} | {f: getattr(chunk, f) for f in _OPTIONAL_CHUNK}
+    return {f: v.isoformat() if isinstance(v, date) else v for f, v in values.items() if v}
 
 
 class OpenSearchIndexer(BaseIndexer):
@@ -70,6 +80,7 @@ class OpenSearchIndexer(BaseIndexer):
                 "year": chunk.metadata.year,
                 "case_name": chunk.metadata.case_name,
                 "url": chunk.metadata.url,
+                **_optional_fields(chunk),
             }
             if vector and chunk.embedding is not None:
                 doc["embedding"] = chunk.embedding

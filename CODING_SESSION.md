@@ -1596,6 +1596,45 @@ text cannot be loaded. The other tabs are unchanged.
   packer, and the counts to check against (6,117 Acts, 412,054 chunks, without Quebec).
 - `backlog.md`: phase 1, phase 2 and Nemotron added, the embedding comparison removed.
 
+## 2026-12-28 (cont.): Phase 1 on the lab: `legal-qwen3-v1` built (cases + English Acts)
+
+Runbook `docs/lab_phase1_acts.md`, Parts 0 to 5. The live site and `canlegal-qwen3` (62,942 chunks) are unchanged.
+
+- **Code:** `a2aj_laws_loader.py`, `act_chunker.py`, `canlegal_law_aliases.yaml`, `scripts/build_chunks.py`, `scripts/load_chunks.py`;
+  `eval_retrieval.py` gains `--aliases`, `--doc-types` and chunk counts by type; `build_case_vectors.py` gains `--dataset`.
+  New index fields are written only when they have a value. 398 tests pass (17 new).
+- **Data:** a2aj/canadian-laws commit `9110c155`, 6,171 Acts, 54 stubs skipped, 462 of 274,576 sections not found (0.17%).
+  6,117 Acts (412,054 chunks) + 1,082 CanLegal documents (58,760) = **470,814 chunks**; every row matches the runbook.
+- **Embedding:** 20 of 20 chunks match the live index (cosine 0.9997 or higher). Batch size 32, sorted by tokens:
+  25.6 min with the index writes, 306 chunks/s on average. Sorting by characters pads badly (229/s at 32, 182/s at 64).
+- **Size:** index 2.4 GB, after the merge and a flush (it showed 4.3 to 5.5 GB before). Snapshot `legal-qwen3-v1-s1`: SUCCESS,
+  0 failed shards; the snapshot folder is now 2.8 GB.
+- **4.1 Known answers:** 4 of 5 in the top 10 (EI s 7: rank 1; Employment Standards Part XV: 1; Family Law Act Part 5: 1; Divorce Act
+  s 8: 10). Miss: Limitations Act, 2002, s 4 or 5 is at rank 18; s 14 and s 6 are at 2 and 7, and s 102 of the Environmental
+  Bill of Rights is first.
+- **4.2 Cases only, top 40:** recall@10 0.4079 on `canlegal-qwen3`, 0.4094 here (difference 0.0015, limit 0.01).
+- **4.3 Everything, top 60, no reranking:**
+
+  | | recall@5 | recall@10 | recall@20 | hit@10 | MRR | statute chunks of 60 |
+  |---|---|---|---|---|---|---|
+  | `canlegal-qwen3` | 0.285 | 0.434 | 0.564 | 0.818 | 0.501 | 2.3 |
+  | `legal-qwen3-v1` with aliases | 0.256 | 0.401 | 0.529 | 0.799 | 0.485 | 10.9 |
+
+  Acts take 18% of the places on average (median 4 of 60), but more than half of them in 73 of the 532 questions. Recall@10 is
+  worse for 77 questions and better for 28. So the two separate searches are still needed before the switch.
+- **Case vectors:** `data/app/case_vectors_v1.npz`, the 1,082 CanLegal documents only.
+
+Different from the runbook:
+- `RLRQ c B-1, r 5` is tagged `en`: only its title is French, the text is English.
+- Groups like "142 to 571 [Amendments]" are one line of text for many sections; only the last label of a group is kept (4,714 labels).
+- New Brunswick writes Parts as `## 6 GENERAL`; `part_heading` keeps that text as it is.
+
+Open:
+- [ ] **Saskatchewan's licence is for non-commercial purposes** (503 Acts). A person must clear it before the switch, as for Quebec.
+- [ ] **Links not checked:** the federal and Yukon sites refuse automated requests (403), Alberta answered 503, and Saskatchewan's
+  certificate could not be verified. Open some in a browser. 15 chunks from ON, BC, MB, NB, NS, NL and PE matched the official pages.
+- [ ] Northwest Territories PDF links redirect to the Act's page on gnwt.ca, not to the PDF.
+
 ## 2026-12-28: Walkthrough for new users
 
 - **What it does:** one section is lit, the rest is under a dark shade, and a small card explains the section. The lit section keeps

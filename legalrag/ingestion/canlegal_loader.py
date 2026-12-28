@@ -131,6 +131,9 @@ class CanLegalRAGBenchLoader(BaseLoader):
             decision_date=date(year, 1, 1) if year else None,
             url=url,
             jurisdiction=jurisdiction,
+            dataset="canlegal",
+            # Every text is English (checked 2026-12-28), also "RLRQ c B-1, r 5", whose title is French
+            language="en",
             extra={"dataset_source": row.get("dataset_source")},
         )
         return RawDocument(metadata=meta, text=row["text"])

@@ -22,7 +22,8 @@ Started 2026-12-21.
 ### Phase 1: English Acts in the search index (decided 2026-12-28)
 Runbook, with exact counts: `docs/lab_phase1_acts.md`. Same embedder as today (Qwen3-Embedding-0.6B) for documents
 and questions.
-- [ ] **On the lab machine:** build `legal-qwen3-v1` (Parts 0 to 5).
+- [ ] **Before the switch:** clear Saskatchewan's licence (non-commercial, 503 Acts) and open some federal, Yukon, Alberta and
+  Saskatchewan links in a browser (`CODING_SESSION.md`, 2026-12-28).
 - [ ] **App changes, then switch the live site** to it, with a separate go-ahead (runbook, "Switching the live site").
 
 ### Left over from the chart review (2026-12-21)
@@ -52,7 +53,7 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
     18 GB free), so it needs larger chunks, compressed vectors, fewer courts or a bigger server;
   - at 8,192 characters it is about 981,000 chunks and 4 GB of vectors, but such passages don't fit the live LLM's
     16K context without trimming;
-  - embedding time: scale it from the speed phase 1 measures;
+  - embedding time: about 6.5 h for 7 million chunks at phase 1's speed (306 chunks/s, index writes included);
   - outcome labels about 13 h at the earlier lab speed (6.3 cases/s).
 
   To decide:
