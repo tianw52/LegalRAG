@@ -23,7 +23,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
   const textRef = useRef(null);
   const { map, failed } = useCorpusMap();
   const { question, where } = ask;
-  // The line sizes the text box, like the box's own corner; without a height it fits the text
+  // The line sizes the text box, like the corner of the box; without a height it fits the text
   const resizeAsk = (height) => {
     const text = textRef.current;
     text.style.height = height == null ? "" : `${text.offsetHeight + height - askRef.current.offsetHeight}px`;
@@ -91,6 +91,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
         <SplitLine below={askRef} label="Size of the question area" onResize={resizeAsk} />
         <section ref={askRef} className="home-ask" aria-label="Your question">
           <form onSubmit={submit} className="ask-box">
+            <SplitLine corner below={askRef} onResize={resizeAsk} />
             <label htmlFor="q">Your question</label>
             <textarea ref={textRef} id="q" rows={2} value={question} onChange={(e) => setAsk({ ...ask, question: e.target.value })}
               onKeyDown={(e) => {

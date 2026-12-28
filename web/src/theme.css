@@ -669,8 +669,11 @@ span.src { text-decoration: none; cursor: default; }
 .ask-box { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--white); border: var(--edge); }
 .ask-box:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
 .ask-box label { font-weight: 600; }
-.ask-box { min-height: 0; }
-.ask-box textarea { flex: 1 1 auto; field-sizing: content; min-height: 58px; border: 0; padding: 0; background: none; resize: vertical; outline: none; font-size: 20px; line-height: 1.4; }
+.ask-box { position: relative; min-height: 0; }
+.split-corner { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 36px; height: 36px; cursor: ns-resize; touch-action: none; user-select: none; }
+.split-corner path { fill: none; stroke: var(--muted); stroke-width: 2; }
+.split-corner:hover path { stroke: var(--ink); }
+.ask-box textarea { flex: 1 1 auto; field-sizing: content; min-height: 58px; border: 0; padding: 0; background: none; resize: none; outline: none; font-size: 20px; line-height: 1.4; }
 .ask-box ::placeholder { color: var(--faint); }
 .ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .where { position: relative; z-index: 2; align-self: flex-start; width: 440px; margin: 22px 0 0 var(--gutter); display: flex; flex-direction: column; gap: 12px; }
@@ -974,7 +977,8 @@ button.bar-row:hover { background: var(--hover); }
 @media (max-width: 1200px) { /* Home in one column: the question first, or it would be far below the map */
   .home { height: auto; }
   .home-map { flex-direction: column; container-type: normal; }
-  .split-line { display: none; }
+  .split-line, .split-corner { display: none; }
+  .ask-box textarea { resize: vertical; }
   .home-ask { order: -1; max-height: none; border-bottom: var(--rule); }
   .home-list .rows { flex: none; max-height: 148px; }
   .where { width: auto; max-width: 440px; margin-right: var(--gutter); }
