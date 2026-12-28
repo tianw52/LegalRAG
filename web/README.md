@@ -49,6 +49,7 @@ src/
     FactRows.jsx         FactDot and FactLegend (you said, assumed, not sure)
     LegalTest.jsx        the legal test as a tree that follows the answers; small version for the Overview
     TreeDiagram.jsx      boxes joined by lines, top down (legal test, rules); places from lib/tree.js
+    SplitLine.jsx        the movable line between two parts of a page (Home: map and question)
     HubChart.jsx         one Case Hub chart, on the hub or as kept on My board
     ViewBody.jsx         draws any chart or map a view holds
     StatsChart.jsx, VegaChart.jsx  charts the chat makes: counts as bars, and Vega-Lite specs

@@ -632,15 +632,23 @@ span.src { text-decoration: none; cursor: default; }
 .add-topic { max-width: 360px; }
 
 /* ── home ── */
-.home { min-height: 100vh; }
+.home { height: 100vh; min-height: 560px; }
 .home .topbar { border-bottom: var(--rule); }
-.home-main { display: flex; flex-direction: column; }
-.home-map { position: relative; flex: 1; min-height: 500px; display: flex; background: var(--tile-empty); }
-.home-ask { position: sticky; z-index: 4; bottom: 0; background: var(--paper); flex: none; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 40px; padding: 20px var(--gutter) 24px; border-top: var(--rule); }
+.home-main { min-height: 0; display: flex; flex-direction: column; }
+.home-map { position: relative; flex: 1; min-height: 250px; display: flex; background: var(--tile-empty); container-type: size; }
+@container (max-height: 425px) { .home .fed-strip { display: none; } }
+@container (max-height: 340px) { .home .map-key { display: none; } }
+.split-line { position: relative; z-index: 4; flex: none; height: 4px; background: var(--ink); cursor: row-resize; touch-action: none; }
+.split-line::before { content: ""; position: absolute; inset: -10px 0; }
+.split-line > i { position: absolute; left: 50%; top: 50%; width: 64px; height: 20px; border-radius: 10px; background: var(--ink); transform: translate(-50%, -50%); }
+.split-line > i::before { content: ""; position: absolute; inset: 7px 18px; border-block: 2px solid var(--paper); }
+.split-line:hover, .split-line:hover > i { background: var(--accent-ink); }
+.home-ask { flex: none; box-sizing: border-box; height: var(--ask-height, auto); min-height: 224px; max-height: max(224px, calc(100vh - 316px)); display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 40px; padding: 20px var(--gutter) 24px; }
 .ask-box { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--white); border: var(--edge); }
 .ask-box:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
 .ask-box label { font-weight: 600; }
-.ask-box textarea { flex: 1; min-height: 58px; border: 0; padding: 0; background: none; resize: none; outline: none; font-size: 20px; line-height: 1.4; }
+.ask-box { min-height: 0; }
+.ask-box textarea { flex: 1 1 auto; field-sizing: content; min-height: 58px; border: 0; padding: 0; background: none; resize: none; outline: none; font-size: 20px; line-height: 1.4; }
 .ask-box ::placeholder { color: var(--faint); }
 .ask-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .where { position: relative; z-index: 2; align-self: flex-start; width: 440px; margin: 22px 0 0 var(--gutter); display: flex; flex-direction: column; gap: 12px; }
@@ -649,7 +657,7 @@ span.src { text-decoration: none; cursor: default; }
 .where .pill:not(.on) { background: var(--white); }
 .big-n { font-size: 30px; font-variant-numeric: tabular-nums; }
 .home-list { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.home-list .rows { max-height: 148px; overflow-y: auto; }
+.home-list .rows { flex: 1 1 148px; min-height: 0; overflow-y: auto; }
 .home-list .row-text > .clip { display: block; }
 .home-list .run-row { align-items: baseline; }
 .map-key { position: absolute; right: 24px; top: 24px; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
@@ -914,8 +922,12 @@ button.bar-row:hover { background: var(--hover); }
   .hub-card { grid-column: span 6; }
 }
 @media (max-width: 1200px) { /* Home in one column: the question first, or it would be far below the map */
-  .home-map { flex-direction: column; }
-  .home-ask { position: static; order: -1; border-top: 0; border-bottom: var(--rule); }
+  .home { height: auto; }
+  .home-map { flex-direction: column; container-type: normal; }
+  .split-line { display: none; }
+  .home-ask { order: -1; height: auto; max-height: none; border-bottom: var(--rule); }
+  .home-ask.tall textarea { min-height: 45vh; }
+  .home-list .rows { flex: none; max-height: 148px; }
   .where { width: auto; max-width: 440px; margin-right: var(--gutter); }
   .map-key { position: static; flex-flow: row wrap; gap: 6px 20px; padding: 0 var(--gutter) 24px; }
   .home .bead-map { position: relative; inset: auto; height: 600px; }

@@ -207,7 +207,8 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     gl.setSize(width, height, false);
     moving = true;
-    wake();
+    cancelAnimationFrame(raf);
+    frame(); // at once: a new size clears the canvas
   }
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas.parentElement);
