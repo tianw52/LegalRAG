@@ -19,6 +19,12 @@ Started 2026-12-21.
 
 ## 1. Ready
 
+### Phase 1: English Acts in the search index (decided 2026-12-28)
+Runbook, with exact counts: `docs/lab_phase1_acts.md`. Same embedder as today (Qwen3-Embedding-0.6B) for documents
+and questions.
+- [ ] **On the lab machine:** build `legal-qwen3-v1` (Parts 0 to 5).
+- [ ] **App changes, then switch the live site** to it, with a separate go-ahead (runbook, "Switching the live site").
+
 ### Left over from the chart review (2026-12-21)
 P0 to P7 are built (2026-12-21, see `CODING_SESSION.md`). Review page:
 https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
@@ -35,6 +41,44 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
   - docs.
 
 ## 2. Needs design or a decision
+
+- [ ] **Phase 2: A2AJ case law, English, 1985 onward** (planned 2026-12-28, after phase 1). Source:
+  [a2aj/canadian-case-law](https://huggingface.co/datasets/a2aj/canadian-case-law). The wish is to
+  replace CanLegalRAGBench with it in the end.
+
+  Measured on the 2026-12-27 version: 286,765 cases, 6.2 billion characters. With today's setup (Qwen3-0.6B,
+  1,024 characters) that is about 7 million chunks:
+  - vectors about 29 GB and an index of about 34 GB. **That doesn't fit the live server's memory** (34 GB, about
+    18 GB free), so it needs larger chunks, compressed vectors, fewer courts or a bigger server;
+  - at 8,192 characters it is about 981,000 chunks and 4 GB of vectors, but such passages don't fit the live LLM's
+    16K context without trimming;
+  - embedding time: scale it from the speed phase 1 measures;
+  - outcome labels about 13 h at the earlier lab speed (6.3 cases/s).
+
+  To decide:
+  - **Replace or merge?** Only 554 of CanLegal's 1,065 cases matched A2AJ. All 102 Alberta cases are missing,
+    as are those from Saskatchewan, New Brunswick and Quebec; A2AJ has no Ontario Superior Court.
+    Recommended: merge.
+  - **Refugee decisions** (RAD, RPD, RLLR; about 22,000): private people, and no case names.
+    Recommended: leave out at first.
+  - **Ontario tenancy orders** (55,683): short and numerous; include them?
+  - **Chunk size and vector compression**, so the index fits the server.
+  - **Licences and publication bans:** the terms differ by court (`upstream_license`).
+
+  To build:
+  - a loader, with ids that don't rely on the citation alone (3,276 tenancy orders reuse one);
+  - case cards and outcomes at this scale;
+  - similar cases and the collection map, which today load every document at once;
+  - a way to add new decisions, since the dataset keeps growing.
+
+  Suggested order: Supreme Court and appeal courts, then trial courts, then tribunals.
+- [ ] **Nemotron 3.5 Embed 8B** (set aside 2026-12-28; the team diagram calls for it). Questions and documents need the
+  same model, and the full one (16.8 GB) doesn't fit the live server's 12 GB GPU. NVIDIA's small version (NVFP4) is
+  listed only for Blackwell GPUs. To revisit: a bigger GPU, or a quantized copy on the CPU checked against the
+  full model.
+- [ ] **Quebec Acts** (541). The licence is CC BY-NC-ND: a person needs to confirm that splitting and
+  showing the text is allowed.
+- [ ] **Regulations** from A2AJ (19,709). Left out of phase 1 on purpose.
 
 - [ ] **P5 C: lines of authority** (deferred 2026-12-21; the team likes the idea, but it
   needs careful design). One directed timeline per group of cases that cite each other.
@@ -110,10 +154,6 @@ https://claude.ai/artifact/SEXNLLiY4azZbeCjmytQpv.
 
 ## 4. Experiments and evaluation
 
-- [ ] **Lab Part B: embedding experiment** (`docs/lab_experiment_2026-12.md`).
-  - Build `canlegal-qwen3-8192` and `canlegal-nemotron-8192` next to the current index;
-    run the 6 evaluations; fill in the results table.
-  - Arbutus keeps Qwen3-0.6B for now: its 12 GB GPU can't hold an 8B embedder.
 - [ ] **Case judge evaluation** (`scripts/eval_case_judge.py`, planned in step 8, not
   written). Ground-truth cases in the judge's kept set versus the cross-encoder's top
   cases, on the 4B and the lab model. Benchmark labels stay offline.

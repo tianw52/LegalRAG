@@ -162,6 +162,9 @@ On Arbutus, which the Arbutus Claude session can do:
 
 ## Part B: Embedding experiment
 
+> **Don't run this part.** On 2026-12-28 the team decided to stay on Qwen3-Embedding-0.6B. Follow
+> `docs/lab_phase1_acts.md` instead.
+
 **Question:** do 8,192-character chunks and/or Nemotron embeddings find the benchmark's
 ground-truth cases better than today's setup? Three indexes separate the chunk-size
 effect from the model effect:

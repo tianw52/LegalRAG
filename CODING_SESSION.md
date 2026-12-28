@@ -1586,3 +1586,12 @@ text cannot be loaded. The other tabs are unchanged.
 - **Question box:** grows with the text, and "Expand" gives it 60% of the window. The page itself no longer scrolls.
 - **1200px and narrower:** one column with the question first; below the map it would be far down the page.
 - Province names on the map are 16px (they are drawn on a canvas and were missed by the earlier 16px change).
+
+## 2026-12-28: Plan for adding the English Acts (no code yet)
+
+- **Decided:** add the English Acts from `a2aj/canadian-laws` to the search index, keeping Qwen3-Embedding-0.6B for
+  documents and questions. Nemotron is set aside: the live GPU can't hold it, and questions need the same model as the
+  documents. The A2AJ case law from 1985 on is phase 2.
+- **New `docs/lab_phase1_acts.md`:** runbook for the lab machine, with metadata fields, a tested section finder and
+  packer, and the counts to check against (6,117 Acts, 412,054 chunks, without Quebec).
+- `backlog.md`: phase 1, phase 2 and Nemotron added, the embedding comparison removed.
