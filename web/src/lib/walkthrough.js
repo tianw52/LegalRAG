@@ -11,7 +11,7 @@ export const homeSteps = (hasProvince) => [
     id: "where", side: "right", title: "Choose where to search",
     text: hasProvince ? "We start with your province and federal law. You can change that here." : "We start with all of Canada. You can choose one province here.",
   },
-  { id: "examples", side: "above", title: "Not sure what to ask?", text: "Open an example to see a finished result. Or skip this and ask your own question.", action: "Open an example" },ter
+  { id: "examples", side: "above", title: "Not sure what to ask?", text: "Open an example to see a finished result. Or skip this and ask your own question.", action: "Open an example" },
 ];
 
 export const RESULT_STEPS = [
