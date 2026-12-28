@@ -1544,3 +1544,11 @@ text cannot be loaded. The other tabs are unchanged.
 - **Text:** nothing under 16px. Sources keeps its components and layout; only its text size and page lines follow.
 - **Open:** in the saved demos no question of a legal test names its fact (`fact_id`), so answering a fact does not move the
   test there. It needs `python scripts/build_demos.py --force` with the LLM.
+
+## 2026-12-28: Home page split top and bottom
+
+- **Top:** the map over the full width, with the title and "Where to search" (jurisdiction, Federal, Cases, Laws, count) on
+  its left, because those choices decide which beads are lit.
+- **Bottom:** the question box with examples or own searches beside it. It stays in view when the window is short.
+- **1200px and narrower:** one column with the question first; below the map it would be far down the page.
+- Province names on the map are 16px (they are drawn on a canvas and were missed by the earlier 16px change).

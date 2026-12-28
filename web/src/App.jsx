@@ -134,7 +134,7 @@ export default function App() {
 
   return (
     <Home
-      header={header()}
+      header={header(null, <span className="muted">General information, not legal advice.</span>)}
       ask={ask || { question: "", where: whereFor(userProvince) }}
       setAsk={setAsk}
       runs={runs}

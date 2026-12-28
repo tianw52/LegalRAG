@@ -94,6 +94,7 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
   let hotLand = null;
   let width = 0;
   let height = 0;
+  let free = 0; // px kept free on the right (the padding of the box): the map is centred beside it
   let raf = 0;
   let gone = false;
   let moving = true; // colours, sizes or land still changing
@@ -106,7 +107,7 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     at.set(x, y, z).project(cam);
     return [((at.x + 1) / 2) * width, ((1 - at.y) / 2) * height];
   };
-  const distance = () => Math.max(1120, (1400 * height) / width) * view.zoom;
+  const distance = () => Math.max(1120, (1400 * height) / (width - free)) * view.zoom;
 
   function placeCamera() {
     const down = 0.66 + view.tilt;
@@ -114,7 +115,7 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     cam.position.set(view.x + Math.sin(view.turn) * Math.sin(down) * d, Math.cos(down) * d, view.z + Math.cos(view.turn) * Math.sin(down) * d);
     cam.lookAt(view.x, 0, view.z);
     cam.aspect = width / height;
-    cam.updateProjectionMatrix();
+    cam.setViewOffset(width, height, free / 2, 0, width, height);
     cam.updateMatrixWorld();
   }
 
@@ -173,6 +174,7 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     if (more || moving) wake();
   }
 
+  const halo = getComputedStyle(over).color; // the ground around the land
   function drawNames() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (over.width !== width * dpr || over.height !== height * dpr) {
@@ -182,12 +184,12 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     const c = over.getContext("2d");
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, width, height);
-    Object.assign(c, { textBaseline: "middle", textAlign: "center", lineJoin: "round", lineWidth: 4, strokeStyle: "#F2F1ED" });
+    Object.assign(c, { textBaseline: "middle", textAlign: "center", lineJoin: "round", lineWidth: 4, strokeStyle: halo });
     for (const [code, [px, pz]] of Object.entries(PROVINCE_LABEL_AT)) {
       const on = code === picked || code === hotLand;
       const text = on ? placeName(code) : code;
       const [x0, y] = project(px, land[code].y + LAND, pz);
-      c.font = `${on ? 650 : 500} 14px Archivo, sans-serif`;
+      c.font = `${on ? 650 : 500} 16px Archivo, sans-serif`;
       const half = c.measureText(text).width / 2 + 6;
       const x = Math.min(width - half, Math.max(half, x0));
       c.strokeText(text, x, y);
@@ -200,6 +202,7 @@ export function mountBeads(canvas, over, beads, { onHover, onPick }) {
     const box = canvas.parentElement;
     width = box.offsetWidth;
     height = box.offsetHeight;
+    free = parseFloat(getComputedStyle(box).paddingRight);
     if (!width || !height) return;
     gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     gl.setSize(width, height, false);

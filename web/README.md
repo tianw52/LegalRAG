@@ -28,8 +28,8 @@ src/
   pages/
     Login.jsx            dev-only name login
     Onboarding.jsx       one question per step: province tile map, familiarity, goal, topics
-    Home.jsx             ask, choose what to search (jurisdiction, federal, cases, laws), own searches and
-                         examples; the collection as beads on a map of Canada
+    Home.jsx             top: what to search (jurisdiction, federal, cases, laws) and the collection as beads on a
+                         map of Canada; bottom: the question, own searches and examples
     Exploration.jsx      tabs (locked until ready), question strip, Ask panel or its rail beside the tabs
   tabs/                  one per exploration tab; all read the same run state
     OverviewTab.jsx      search progress, then: short answer, sources by match, quick questions, what could change it
