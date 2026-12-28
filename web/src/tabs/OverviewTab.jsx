@@ -35,7 +35,7 @@ export default function OverviewTab(props) {
     <>
       <div className="over">
         <div className="over-main">
-          <section className="gist">
+          <section className="gist" data-guide="answer">
             <h1 className="disp h-xl">{run.plan?.topic || "Your sources"}</h1>
             {run.plan ? <p><Terms text={run.plan.orientation} /></p> : <p className="muted">There is no summary for this search. The sources below still answer it.</p>}
             {coverage && <p className="coverage">{coverage}</p>}
@@ -72,7 +72,7 @@ export default function OverviewTab(props) {
 function SourceBars({ ranked, current, province, provinceLabel, onPick, setTab }) {
   const best = Math.max(0.01, ranked[0].relevance ?? 1);
   return (
-    <section>
+    <section data-guide="sources">
       <div className="sec-head">
         <h2 className="h-sub">{ranked.length} source{ranked.length === 1 ? "" : "s"}, best match first</h2>
         <button type="button" className="link" onClick={() => setTab("sources")}>See all sources</button>
@@ -126,7 +126,7 @@ function QuickQuestions({ run, facts, setAnswer, setTab }) {
   const fact = facts.find((f) => f.id === left[0]);
   if (!facts.length && (failed || run.done)) return null;
   return (
-    <section>
+    <section data-guide="facts">
       <div className="sec-head">
         <h2 className="h-sub">{ids.length ? `${ids.length} quick question${ids.length === 1 ? "" : "s"}` : "Quick questions"}</h2>
         {fact && ids.length > 1 && <span className="muted">{ids.length - left.length + 1} of {ids.length}</span>}

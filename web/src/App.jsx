@@ -4,6 +4,7 @@ import AppHeader, { ProfileControls } from "./components/AppHeader.jsx";
 import { readStored, writeStored } from "./lib/storage.js";
 import { useExplorations } from "./lib/useExplorations.js";
 import { HOME, useNav } from "./lib/useNav.js";
+import { showAgain } from "./lib/walkthrough.js";
 import { whereFor } from "./lib/where.js";
 import Exploration from "./pages/Exploration.jsx";
 import Home from "./pages/Home.jsx";
@@ -92,7 +93,7 @@ export default function App() {
       startExplore(ex.text);
     }
   };
-  const header = (center, extra = null) => (
+  const header = (center, extra, onGuide) => (
     <AppHeader
       onHome={() => goHome()}
       center={center}
@@ -101,6 +102,7 @@ export default function App() {
           {extra}
           <ProfileControls
             profile={profile}
+            onGuide={onGuide}
             onEditProfile={() => go({ page: "profile" })}
             onLogout={() => {
               writeStored(USER_KEY, null);
@@ -127,20 +129,26 @@ export default function App() {
         onExplore={(question, where = active.where) => startExplore(question, where)}
         onChangeSearch={(question, where) => goHome({ question, where })}
         updateRun={(fn) => updateRun(active.id, fn)}
-        renderHeader={(tabs) => header(tabs, <button type="button" className="pill new-q" onClick={() => goHome()}>New question</button>)}
+        renderHeader={(tabs, onGuide) => header(tabs, <button type="button" className="pill new-q" onClick={() => goHome()}>New question</button>, onGuide)}
       />
     );
   }
 
   return (
     <Home
-      header={header(null, <span className="muted">General information, not legal advice.</span>)}
+      renderHeader={(onGuide) => header(null, <span className="muted">General information, not legal advice.</span>, onGuide)}
+      userId={profile.user_id}
+      hasProvince={Boolean(userProvince)}
       ask={ask || { question: "", where: whereFor(userProvince) }}
       setAsk={setAsk}
       runs={runs}
       province={profile.province}
       onExplore={startExplore}
       onExample={startExample}
+      onGuideExample={(ex) => {
+        showAgain(profile.user_id, "result"); // the walkthrough goes on with the example's result
+        startExample(ex);
+      }}
       onOpenRun={openRun}
     />
   );

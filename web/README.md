@@ -53,6 +53,8 @@ src/
     HubChart.jsx         one Case Hub chart, on the hub or as kept on My board
     ViewBody.jsx         draws any chart or map a view holds
     StatsChart.jsx, VegaChart.jsx  charts the chat makes: counts as bars, and Vega-Lite specs
+    Walkthrough.jsx      first visit: one section lit, the rest shaded, a card beside it; steps in lib/walkthrough.js,
+                         sections marked with data-guide="<id>"
     ViewDialog.jsx       one chart large, with the sources behind the part you click
     AskRail.jsx          the closed Ask panel: a narrow bar at the right edge
     ChatPanel.jsx        Ask panel: threads, "looking at" context + pin, cited answers, charts in the reply (Keep, Enlarge), Stop, Copy; stays mounted while closed

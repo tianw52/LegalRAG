@@ -66,6 +66,14 @@ async function tab(page, label, name) {
   await shot(page, name);
 }
 
+// The walkthrough starts by itself on the first Home and the first finished result.
+async function skipWalkthrough(page, name) {
+  await page.waitForSelector(".guide-card", { timeout: 10_000 });
+  await shot(page, name);
+  await clickText(page, ".guide-card button", "Skip");
+  await page.waitForSelector(".guide-card", { hidden: true });
+}
+
 // Wait for the API (through the Vite proxy) so a restarting backend doesn't fail step 1.
 async function waitForApi(timeoutMs = 180_000) {
   const deadline = Date.now() + timeoutMs;
@@ -122,6 +130,7 @@ try {
   console.log("3. home");
   await page.waitForSelector(".ask-box textarea");
   await page.waitForSelector(".home-list .rowlink"); // benchmark examples
+  await skipWalkthrough(page, "05-home-walkthrough");
   await shot(page, "05-home");
 
   console.log("4. explore live (retrieval-backed tabs)");
@@ -144,6 +153,7 @@ try {
       throw new Error("run did not finish");
     });
     await tab(page, "Overview", "10-overview-done");
+    await skipWalkthrough(page, "10-overview-walkthrough");
     await clickText(page, ".over-side .link", "All facts and the legal test");
     await page.waitForSelector(".facts-page");
     await shot(page, "11-facts");
@@ -164,6 +174,7 @@ try {
   console.log(demo ? "  demo replayed (no search progress)" : "  no demo bundle — ran live");
   await shot(page, "14-demo-overview");
   if (demo) {
+    if (!FULL) await skipWalkthrough(page, "14-demo-walkthrough"); // FULL met it in step 5
     if (await page.$(".quick .pill")) {
       await clickText(page, ".quick .pill", "No");
       await shot(page, "15-demo-quick-answered");

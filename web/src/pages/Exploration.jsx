@@ -7,11 +7,13 @@ import TabBoundary from "../components/TabBoundary.jsx";
 import TabNav from "../components/TabNav.jsx";
 import TracePanel from "../components/TracePanel.jsx";
 import ViewDialog from "../components/ViewDialog.jsx";
+import Walkthrough from "../components/Walkthrough.jsx";
 import { isKept, toggleKept } from "../lib/board.js";
 import { coverageNote } from "../lib/coverage.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
 import { TAB_LABEL, tabId } from "../lib/tabs.js";
+import { RESULT_STEPS, firstTime } from "../lib/walkthrough.js";
 import { whereOf } from "../lib/where.js";
 import BoardTab from "../tabs/BoardTab.jsx";
 import CorpusMapTab from "../tabs/CorpusMapTab.jsx";
@@ -44,6 +46,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
   const [enlarged, setEnlarged] = useState(null); // view_id of a chart opened from the chat or the board
   const [focusAsk, setFocusAsk] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [guide, setGuide] = useState(false);
 
   // Re-render while building so progress estimates move
   useEffect(() => {
@@ -82,6 +85,18 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
     if (chatOpen) setSeen(answered);
   }, [chatOpen, answered]);
 
+  // The walkthrough explains a finished result on the Overview; going elsewhere ends it
+  const finished = Boolean(run.done && run.plan);
+  useEffect(() => {
+    if (tab !== "overview" || chatOpen) setGuide(false);
+    else if (finished && !showTrace && firstTime(profile.user_id, "result")) setGuide(true);
+  }, [tab, chatOpen, finished, showTrace, profile.user_id]);
+  const showAround = () => {
+    setChatOpen(false);
+    if (tab !== "overview") openTab("overview");
+    setGuide(true);
+  };
+
   const askNow = () => {
     setChatOpen(true);
     setFocusAsk((n) => n + 1);
@@ -111,7 +126,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
 
   return (
     <div className="page">
-      {renderHeader(<TabNav tab={tab} ready={progress.ready} badge={run.board?.length || 0} onOpen={openTab} />)}
+      {renderHeader(<TabNav tab={tab} ready={progress.ready} badge={run.board?.length || 0} onOpen={openTab} />, finished ? showAround : null)}
       {!run.done && (tab !== "overview" || run.plan) && (
         <div className="progress run-progress" role="progressbar" aria-label="Search progress" aria-valuenow={progress.pct} aria-valuemin={0} aria-valuemax={100}>
           <i style={{ width: `${progress.pct}%` }} />
@@ -167,6 +182,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
       {showTrace && run.traceId && (
         <TracePanel traceId={run.traceId} live={!run.done} onClose={() => setShowTrace(false)} />
       )}
+      {guide && <Walkthrough steps={RESULT_STEPS} onClose={() => setGuide(false)} />}
     </div>
   );
 }

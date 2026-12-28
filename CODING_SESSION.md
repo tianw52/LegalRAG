@@ -1595,3 +1595,17 @@ text cannot be loaded. The other tabs are unchanged.
 - **New `docs/lab_phase1_acts.md`:** runbook for the lab machine, with metadata fields, a tested section finder and
   packer, and the counts to check against (6,117 Acts, 412,054 chunks, without Quebec).
 - `backlog.md`: phase 1, phase 2 and Nemotron added, the embedding comparison removed.
+
+## 2026-12-28: Walkthrough for new users
+
+- **What it does:** one section is lit, the rest is under a dark shade, and a small card explains the section. The lit section keeps
+  working; clicks on the shade do nothing. Escape or Skip closes the current part. Design: https://claude.ai/artifact/P2toRA81VKnZDxW3Hmy9uF
+- **Home (3 steps):** question box, where to search, examples. The last step opens an example, because it shows a finished result without a wait.
+- **First finished result (5 steps):** short answer, sources, quick questions, tabs, Ask. Never during a search or after a failed one.
+- **When:** each part starts once per user and browser (localStorage `legalrag.walkthrough.<user>.<part>`), so people who already have a
+  profile see it once too. "Show me around" in the account menu starts it again.
+- **Code:** `Walkthrough.jsx`; steps, texts and card placement in `lib/walkthrough.js`; sections are marked with `data-guide="<id>"`.
+  A step whose section is not on the page is left out. On narrow screens the card goes above or below the section and the page scrolls to it.
+- **Changed from the design:** step 2 no longer says "click the map" (the map is shaded then) and follows profiles without a province.
+- **Checked** in headless Chrome with a saved demo at 1440, 1280, 900, 390 and 360 px: every step, Tab, Escape, replay, a failed search.
+  **Not checked:** the start after a real live search, Safari, Firefox, a real phone. `smoke.mjs` skips the walkthrough now, but was not run (needs the API).
