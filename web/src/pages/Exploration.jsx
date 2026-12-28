@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import AskRail from "../components/AskRail.jsx";
 import ChatPanel from "../components/ChatPanel.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import QuestionStrip from "../components/QuestionStrip.jsx";
 import TabBoundary from "../components/TabBoundary.jsx";
 import TabNav from "../components/TabNav.jsx";
@@ -140,6 +141,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
           </main>
         </div>
         {!chatOpen && <AskRail tab={tab} news={answered > seen} onOpen={askNow} />}
+        {chatOpen && <PaneDivider id="ask" label="Resize the Ask panel" min={320} minOther={480} />}
         <ChatPanel
           run={run}
           sources={evidenceById}

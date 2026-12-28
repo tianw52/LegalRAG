@@ -3,6 +3,7 @@ import DemoViz from "../components/DemoViz.jsx";
 import { FactDot, FactLegend } from "../components/FactRows.jsx";
 import KeepButton from "../components/KeepButton.jsx";
 import { LegalTestStep, LegalTestTree, TestLegend, useLegalTest } from "../components/LegalTest.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import SourceRows from "../components/SourceRows.jsx";
 import { Pending, SourceLinks } from "../components/primitives.jsx";
 import Terms from "../components/Terms.jsx";
@@ -26,6 +27,7 @@ export default function FactsPage(props) {
       </header>
       <div className="facts-cols">
         <FactList {...props} facts={facts} openFact={openFact} setOpenFact={setOpenFact} />
+        <PaneDivider id="facts" label="Resize the facts and the legal test" sized="prev" min={320} minOther={400} stackBelow={1000} />
         <Views {...props} facts={facts} openFact={openFact} setOpenFact={setOpenFact} />
       </div>
     </div>

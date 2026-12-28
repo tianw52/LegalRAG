@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { hasOutcomes } from "../lib/cases.js";
 import { CHARTS, chartRows } from "../lib/hub.js";
+import JurisdictionMap from "./charts/JurisdictionMap.jsx";
 import PlaceMap from "./charts/PlaceMap.jsx";
 import YearDots from "./charts/YearDots.jsx";
 
@@ -16,7 +17,10 @@ export default function HubChart({ chart, all, cases, filter, setFilter, provinc
       selectedId={selectedId} onSelect={onSelect || (() => {})} colorFor={colorFor} />;
   }
   if (chart === "jurisdiction") {
-    return <PlaceMap cases={cases} all={all} province={province} selected={filter.place} onPick={pick} zoom={names ? 1 : 1.4} />;
+    return pick
+      ? <JurisdictionMap cases={cases} all={all} province={province} selected={filter.place} onPick={pick} height={names ? "64vh" : height} wheel={names}
+          filter={filter} setFilter={setFilter} colorFor={colorFor} selectedId={selectedId} onSelect={onSelect} />
+      : <PlaceMap cases={cases} all={all} province={province} selected={filter.place} zoom={1.4} />;
   }
   if (key !== "court" && key !== "statute" && key !== "length" && !hasOutcomes(all)) return <p className="muted">No outcomes for these sources.</p>;
   return <BarRows rows={chartRows(chart, all, filter, { province, provinceLabel, facet: key })} selected={filter[key]} onPick={pick} />;

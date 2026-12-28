@@ -5,6 +5,7 @@ import { useCorpusMap } from "../lib/useCorpusMap.js";
 import { GROUP_COLOR, GROUP_LABEL, placeName } from "../lib/jurisdiction.js";
 import { inWhere, whereOf } from "../lib/where.js";
 import Legend from "./Legend.jsx";
+import PaneDivider from "./PaneDivider.jsx";
 import BeadMap from "./map/BeadMap.jsx";
 
 const STATUS = { done: "Done", running: "Working", queued: "Next", failed: "Not available" };
@@ -58,6 +59,7 @@ export default function SearchProgress({ run, progress, onOpen }) {
           ]} />
         )}
       </div>
+      {map && <PaneDivider id="home" label="Resize the progress column" sized="prev" min={340} minOther={400} stackBelow={912} />}
       {map && <div className="searching-map"><BeadMap points={map.points} where={where} found={found} /></div>}
     </section>
   );

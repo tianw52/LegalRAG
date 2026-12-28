@@ -18,6 +18,7 @@ import Meta from "../components/Meta.jsx";
 import OutcomeChip from "../components/OutcomeChip.jsx";
 import MatchPositions from "../components/charts/MatchPositions.jsx";
 import RelevanceStrip from "../components/charts/RelevanceStrip.jsx";
+import PaneDivider from "../components/PaneDivider.jsx";
 import { Pending, TabHead } from "../components/primitives.jsx";
 import {
   COURT_LEVELS, caseColor, colorLegend, courtOrPlace, filterCases, hasOutcomes, runBands, runCases,
@@ -65,7 +66,7 @@ export default function SourcesTab({
   };
 
   return (
-    <>
+    <div className="sources-tab">
       <TabHead title={topic}>
         <Meta className="lbl" items={[
           `Shown ${shown.length} of ${cases.length}`,
@@ -115,6 +116,7 @@ export default function SourcesTab({
           )}
         </section>
 
+        <PaneDivider id="sources" label="Resize the case list and the reader" min={360} minOther={440} stackBelow={960} />
         <CaseReader focus={focus} caseInfo={focusCase} bands={bands} province={province}
           question={run.query?.reformulated || run.question} runDocs={new Set(cases.map((c) => c.doc_id))}
           passages={passages.filter((p) => p.doc_id === focus?.doc_id)}
@@ -122,7 +124,7 @@ export default function SourcesTab({
           hidden={focusCase != null && !shown.includes(focusCase)} onClearFilters={() => setFilter({})}
           isKept={isKept} onKeep={onKeep} />
       </div>
-    </>
+    </div>
   );
 }
 
