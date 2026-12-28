@@ -4,7 +4,7 @@ import { FACTS, TABS } from "../lib/tabs.js";
 // to the Overview.
 export default function TabNav({ tab, ready, badge, onOpen }) {
   return (
-    <nav className="tabs" aria-label="Exploration views">
+    <nav className="tabs" data-guide="tabs" aria-label="Exploration views">
       {TABS.map((t) => (
         <span key={t.id} className="tab-wrap">
           <button type="button" className={`tab ${tab === t.id || (tab === FACTS && t.id === "overview") ? "on" : ""}`} aria-current={tab === t.id ? "page" : undefined}

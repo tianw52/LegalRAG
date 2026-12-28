@@ -3,11 +3,13 @@ import { api } from "../api.js";
 import Legend from "../components/Legend.jsx";
 import BeadMap from "../components/map/BeadMap.jsx";
 import SplitLine from "../components/SplitLine.jsx";
+import Walkthrough from "../components/Walkthrough.jsx";
 import { Segmented } from "../components/primitives.jsx";
 import { countJurisdictions } from "../lib/beadMap.js";
 import { GROUP_COLOR, GROUP_LABEL, PROVINCE_TILES, placeName } from "../lib/jurisdiction.js";
 import { runDocuments } from "../lib/stats.js";
 import { useCorpusMap } from "../lib/useCorpusMap.js";
+import { firstTime, homeSteps } from "../lib/walkthrough.js";
 import { inWhere, searchable, latestSearches } from "../lib/where.js";
 
 const MIN_QUESTION = 3;
@@ -15,9 +17,11 @@ const MIN_QUESTION = 3;
 // Home: the map with the choice of where to search on top, the question below.  The map shows
 // every document of the collection; the lit ones are those the search will cover.  The line
 // between the two moves, and the corner of the text box sizes the question.
+//   guide  the walkthrough's part 1 is open; onGuideEnd(example) goes on with that example's result
 //   ask  {question, where}, kept in App so "Change search" can bring a question back here
-export default function Home({ header, ask, setAsk, runs, province, onExplore, onExample, onOpenRun }) {
+export default function Home({ header, userId, hasProvince, guide, onGuide, onGuideEnd, ask, setAsk, runs, province, onExplore, onExample, onOpenRun }) {
   const [examples, setExamples] = useState([]);
+  const [loaded, setLoaded] = useState(false); // the examples, or that there are none
   const [list, setList] = useState(runs.length ? "runs" : "examples");
   const askRef = useRef(null);
   const textRef = useRef(null);
@@ -31,8 +35,12 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
   const setWhere = (patch) => setAsk({ ...ask, where: { ...where, ...patch } });
 
   useEffect(() => {
-    api.examples(province).then(setExamples).catch(() => setExamples([]));
+    api.examples(province).then(setExamples).catch(() => setExamples([])).finally(() => setLoaded(true));
   }, [province]);
+  useEffect(() => {
+    if (loaded && firstTime(userId)) onGuide();
+  }, [loaded, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prepared = examples.find((ex) => ex.demo); // the walkthrough goes on with its result
 
   const points = map?.points;
   const counts = useMemo(() => (points ? countJurisdictions(points) : null), [points]);
@@ -52,7 +60,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
       {header}
       <main className="home-main">
         <section className="home-map" aria-label="Where to search">
-          <div className="where">
+          <div className="where" data-guide="where">
             <h1 className="disp h-xl">What does Canadian law say?</h1>
             <label htmlFor="where" className="h-sub">Where to search</label>
             <select id="where" value={where.province} onChange={(e) => setWhere({ province: e.target.value })}>
@@ -90,7 +98,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
         </section>
         <SplitLine below={askRef} label="Size of the question area" onResize={resizeAsk} />
         <section ref={askRef} className="home-ask" aria-label="Your question">
-          <form onSubmit={submit} className="ask-box">
+          <form onSubmit={submit} className="ask-box" data-guide="ask">
             <SplitLine corner below={askRef} onResize={resizeAsk} />
             <label htmlFor="q">Your question</label>
             <textarea ref={textRef} id="q" rows={2} value={question} onChange={(e) => setAsk({ ...ask, question: e.target.value })}
@@ -103,7 +111,7 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
               <button type="submit" className="btn primary" disabled={!ready}>Search</button>
             </div>
           </form>
-          <div className="home-list">
+          <div className="home-list" data-guide={prepared ? "examples" : undefined}>
             {runs.length > 0 ? (
               <Segmented label="Show" value={list} onChange={setList}
                 options={[{ value: "runs", label: "Your searches" }, { value: "examples", label: "Examples" }]} />
@@ -133,6 +141,10 @@ export default function Home({ header, ask, setAsk, runs, province, onExplore, o
           </div>
         </section>
       </main>
+      {guide && loaded && (
+        <Walkthrough steps={homeSteps(hasProvince)} onStep={(id) => id === "examples" && setList("examples")}
+          onClose={() => onGuideEnd(prepared)} />
+      )}
     </div>
   );
 }

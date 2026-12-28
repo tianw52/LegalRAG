@@ -1033,9 +1033,29 @@ button.bar-row:hover { background: var(--hover); }
   .hub-bar > .dot { display: none; }
 }
 
+/* ── walkthrough: one section lit, the rest under a shade, a card beside it ── */
+.guide { position: fixed; inset: 0; z-index: 55; pointer-events: none; }
+.guide > * { position: absolute; }
+.guide-shade { pointer-events: auto; }
+.guide-lit { box-shadow: 0 0 0 200vmax rgba(17, 17, 17, .66); }
+@media (max-width: 960px) { .guide-lit.lit-chat { border-radius: 50%; } }
+.guide-card { width: min(340px, calc(100vw - 32px)); padding: 20px; background: var(--paper); pointer-events: auto; display: flex; flex-direction: column; gap: 8px; }
+.guide-card header, .guide-card footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.guide-card footer { margin-top: 8px; }
+.guide-card p { margin: 0; text-wrap: pretty; }
+.guide-card .link { flex: none; min-height: 44px; }
+.guide-card header .link { margin-block: -10px; }
+.guide-arrow { position: absolute; width: 14px; height: 14px; margin: -7px; background: var(--paper); transform: rotate(45deg); }
+.guide-arrow.right { left: 0; }
+.guide-arrow.left { left: 100%; }
+.guide-arrow.below { top: 0; }
+.guide-arrow.above { top: 100%; }
+.guide.moving .guide-lit, .guide.moving .guide-card { transition: left .25s, top .25s, width .25s, height .25s; }
+@media (prefers-reduced-motion: reduce) { .guide.moving .guide-lit, .guide.moving .guide-card { transition: none; } }
+
 /* My board on paper */
 @media print {
-  .topbar, .strip, .ask-rail, .chat, .pane-divider, .board .page-head .pill, .board-card .link, .board [role="status"] { display: none !important; }
+  .guide, .topbar, .strip, .ask-rail, .chat, .pane-divider, .board .page-head .pill, .board-card .link, .board [role="status"] { display: none !important; }
   .print-only { display: block; }
   body, .board-card { background: none; }
   .board-grid { display: block; }

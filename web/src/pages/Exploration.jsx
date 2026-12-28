@@ -7,11 +7,13 @@ import TabBoundary from "../components/TabBoundary.jsx";
 import TabNav from "../components/TabNav.jsx";
 import TracePanel from "../components/TracePanel.jsx";
 import ViewDialog from "../components/ViewDialog.jsx";
+import Walkthrough from "../components/Walkthrough.jsx";
 import { isKept, toggleKept } from "../lib/board.js";
 import { coverageNote } from "../lib/coverage.js";
 import { evidenceIndex } from "../lib/exploration.js";
 import { runProgress } from "../lib/progress.js";
 import { TAB_LABEL, tabId } from "../lib/tabs.js";
+import { RESULT_STEPS } from "../lib/walkthrough.js";
 import { whereOf } from "../lib/where.js";
 import BoardTab from "../tabs/BoardTab.jsx";
 import CorpusMapTab from "../tabs/CorpusMapTab.jsx";
@@ -35,7 +37,7 @@ const SUGGESTIONS = {
 // One exploration, split into tabs.  Every tab reads the same run state
 // (lib/exploration.js); "source" links jump to the Sources tab's reader.
 // The Ask panel (chat) opens beside every tab and follows what you look at.
-export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, onExplore, onChangeSearch, updateRun }) {
+export default function Exploration({ run, nav, go, profile, options, userProvince, renderHeader, guide, onGuideLeave, onGuideEnd, onExplore, onChangeSearch, updateRun }) {
   const tab = tabId(nav.tab);
   const focusId = nav.focusId || null; // evidence id shown in the Sources reader
   const [selections, setSelections] = useState({}); // tab → {item, detail?} of the selected thing
@@ -83,6 +85,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
   }, [chatOpen, answered]);
 
   const askNow = () => {
+    if (guide) onGuideLeave();
     setChatOpen(true);
     setFocusAsk((n) => n + 1);
   };
@@ -167,6 +170,7 @@ export default function Exploration({ run, nav, go, profile, options, userProvin
       {showTrace && run.traceId && (
         <TracePanel traceId={run.traceId} live={!run.done} onClose={() => setShowTrace(false)} />
       )}
+      {guide && <Walkthrough steps={RESULT_STEPS} onClose={onGuideEnd} />}
     </div>
   );
 }

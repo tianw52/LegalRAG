@@ -66,6 +66,22 @@ async function tab(page, label, name) {
   await shot(page, name);
 }
 
+// The walkthrough starts by itself on the first Home.  Skip goes on with an example's result
+// when one is prepared, and Skip there comes back to Home.
+async function skipWalkthrough(page) {
+  await page.waitForSelector(".guide-card", { timeout: 10_000 });
+  await shot(page, "05-home-walkthrough");
+  await clickText(page, ".guide-card button", "Skip");
+  await page.waitForFunction(() => document.querySelector(".gist") || !document.querySelector(".guide-card"));
+  if (await page.$(".gist")) {
+    await page.waitForSelector(".guide-card");
+    await shot(page, "05-example-walkthrough");
+    await clickText(page, ".guide-card button", "Skip");
+  }
+  await page.waitForSelector(".guide-card", { hidden: true });
+  await page.waitForSelector(".home-list .rowlink");
+}
+
 // Wait for the API (through the Vite proxy) so a restarting backend doesn't fail step 1.
 async function waitForApi(timeoutMs = 180_000) {
   const deadline = Date.now() + timeoutMs;
@@ -122,6 +138,7 @@ try {
   console.log("3. home");
   await page.waitForSelector(".ask-box textarea");
   await page.waitForSelector(".home-list .rowlink"); // benchmark examples
+  await skipWalkthrough(page);
   await shot(page, "05-home");
 
   console.log("4. explore live (retrieval-backed tabs)");

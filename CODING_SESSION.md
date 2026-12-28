@@ -1634,3 +1634,27 @@ Open:
 - [ ] **Links not checked:** the federal and Yukon sites refuse automated requests (403), Alberta answered 503, and Saskatchewan's
   certificate could not be verified. Open some in a browser. 15 chunks from ON, BC, MB, NB, NS, NL and PE matched the official pages.
 - [ ] Northwest Territories PDF links redirect to the Act's page on gnwt.ca, not to the PDF.
+
+## 2026-12-28: Walkthrough for new users
+
+- **What it does:** one section is lit, the rest is under a dark shade, and a small card explains the section. The lit section keeps
+  working; clicks on the shade do nothing. Escape or Skip closes the current part. Design: https://claude.ai/artifact/P2toRA81VKnZDxW3Hmy9uF
+- **Home (3 steps):** question box, where to search, examples. The last step opens an example, because it shows a finished result without a wait.
+- **First finished result (5 steps):** short answer, sources, quick questions, tabs, Ask. Never during a search or after a failed one.
+- **When:** each part starts once per user and browser (localStorage `legalrag.walkthrough.<user>.<part>`), so people who already have a
+  profile see it once too. "Show me around" in the account menu starts it again.
+- **Code:** `Walkthrough.jsx`; steps, texts and card placement in `lib/walkthrough.js`; sections are marked with `data-guide="<id>"`.
+  A step whose section is not on the page is left out. On narrow screens the card goes above or below the section and the page scrolls to it.
+- **Changed from the design:** step 2 no longer says "click the map" (the map is shaded then) and follows profiles without a province.
+- **Checked** in headless Chrome with a saved demo at 1440, 1280, 900, 390 and 360 px: every step, Tab, Escape, replay, a failed search.
+  **Not checked:** the start after a real live search, Safari, Firefox, a real phone. `smoke.mjs` skips the walkthrough now, but was not run (needs the API).
+
+## 2026-12-28 (cont.): The walkthrough always uses an example
+
+- **Why:** on a live search the result part opened about 36 s after the short answer, while people were already reading.
+- **Flow now:** Home (3 steps), then a prepared example's result (5 steps), then back to Home. Skip or Escape on Home goes straight
+  to the example; Skip or Done there goes back to Home. It never opens on the user's own search.
+- **One start per user and browser** (`legalrag.walkthrough.<user>`). "Show me around" starts it from Home, from any page.
+- The example it opens does not stay among "Your searches", and a question already typed on Home is kept.
+- Using the lit section to go elsewhere (Search, a tab, Ask) ends the walkthrough there. Without a prepared example, Skip just closes it.
+- State is in `App.jsx` (`guide`); the canvas still shows the earlier flow for Skip and Done.
