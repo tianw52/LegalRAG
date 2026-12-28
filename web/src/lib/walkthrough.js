@@ -17,7 +17,7 @@ export const homeSteps = (hasProvince) => [
 export const RESULT_STEPS = [
   { id: "answer", side: "right", title: "Start with the short answer", text: "Sums up what the sources say. It is general information, not legal advice." },
   { id: "sources", side: "right", title: "See what it is based on", text: "Each bar is a case or a law. Click one to see a quote from it." },
-  { id: "facts", side: "left", title: "Tell us what is true for you", text: "These additional confirmation could change the answer. Choose Not sure to move on." },
+  { id: "facts", side: "left", title: "Tell us what is true for you", text: "Your answers here could change the result. Choose Not sure to move on." },
   { id: "tabs", side: "below", pad: 6, title: "Look closer", text: "Find similar cases, read the sources, compare them in Case Hub, and keep what matters on My board." },
   { id: "chat", side: "left", pad: 0, title: "Ask about anything here", text: "Open this on any tab. Answers link to your sources." },
 ];
