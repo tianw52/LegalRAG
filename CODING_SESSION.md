@@ -1581,7 +1581,7 @@ text cannot be loaded. The other tabs are unchanged.
 - **Top:** the map over the full width, with the title and "Where to search" (jurisdiction, Federal, Cases, Laws, count) on
   its left, because those choices decide which beads are lit.
 - **Bottom:** the question box with examples or own searches beside it.
-- **Movable line** between the two (`SplitLine.jsx`): drag it or use the arrow keys, double click to reset. The map keeps
+- **Movable line** between the two (`SplitLine.jsx`): drag it or use the arrow keys, double click to reset. Its handle shows on hover. The map keeps
   at least 250px; when it is low, the federal box and then the legend make way.
 - **Question box:** grows with the text, and its top right corner can be dragged (bottom right in one column). The page itself no longer scrolls.
 - **1200px and narrower:** one column with the question first; below the map it would be far down the page.
